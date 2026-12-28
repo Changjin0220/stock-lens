@@ -1,0 +1,48 @@
+# 시그마렌즈 (Sigma Lens)
+
+미국 주식 종합 분석 웹앱. 뉴스 기반 핫 섹터 → 대장주·숨은 알짜 → 기본 지표와 동종업계 비교 → 주식의 코드 PER 표준편차 밴드 → 기술적이론·퀀트(조합C) 차트 → 수급·리스크 → 실적·공시 → 매크로 장세 → Claude·Codex 의견까지 한 화면에서 봅니다.
+
+## 화면
+- **시장**: 장세 판정(위험 선호/중립/회피)과 근거, 공포·탐욕 근사 지수, 주식의 코드 7강 매수 타이밍 체크, 스마트머니 흐름(금리·달러·원유·금·구리·VIX·신용·러셀/나스닥 등 16개)
+- **섹터**: 21개 테마 열기 순위(뉴스량·1/3개월 수익·거래량 급증), 섹터별 뉴스, 대장주 3 + 알짜 3, 비교표
+- **종목**: 종합 등급, PER 표준분포 곡선과 밴드 차트·밴드별 적정 주가, 18개 기본 지표 vs 업종 중앙값/평균, 캔들 차트(이평·볼린저·지지저항·추세선·EMA200·돈치안·ATR 스탑·슈퍼트렌드, RSI·MACD·ADX·OBV 패널), 조합C 체크와 2% 리스크 비중, 수급, 리스크, 분기 실적·SEC 공시, 뉴스, AI 의견
+- **워치리스트**, **캘린더**(FOMC·CPI·PCE·고용·PPI·GDP + 관심 종목 실적), 이미지·PDF 내보내기
+
+## 데이터 (키 없이 동작)
+| 무엇 | 출처 |
+|---|---|
+| 시세·차트 | 야후 파이낸스 차트 API |
+| 재무제표·PER 밴드·공시 | SEC EDGAR (companyfacts, submissions) |
+| 애널리스트·기관/공매도 비율 | 야후 상세 (서버 IP에 따라 안 될 수 있음, 없으면 해당 칸만 비움) |
+| 뉴스 | 구글 뉴스 RSS |
+| 경제 일정 | 연준·BLS·BEA 2027년 공식 일정 (`shared/calendar.ts`) |
+
+선택 환경변수 (Netlify > Site configuration > Environment variables)
+- `SEC_USER_AGENT`: SEC가 요구하는 연락처. 예: `StockLens 본인이메일@example.com`
+- `FINNHUB_API_KEY`: 있으면 실적 발표일을 더 정확히 가져옴 (무료 키)
+
+## 실행
+```bash
+npm install
+npm run dev          # http://localhost:5173
+npm run build:data   # 동종업계 비교 데이터(public/data/universe.json) 다시 만들기
+```
+GitHub Actions(`.github/workflows/data.yml`)가 평일 한국시간 오전 7:30에 비교 데이터를 갱신해 커밋합니다.
+
+## 배포 (Netlify)
+1. Netlify → Add new site → Import from Git → `stock-lens` 저장소 선택
+2. 빌드 설정은 `netlify.toml`에 있어 그대로 두고 Deploy
+3. 환경변수 `SEC_USER_AGENT` 추가 후 다시 배포
+
+## AI 의견 (API 요금 없이)
+PC에 Claude Code(`claude`)나 Codex CLI(`codex`)가 설치·로그인돼 있으면 됩니다.
+1. `bridge/config.json`의 `allowedOrigins`에 배포된 사이트 주소(예: `https://xxx.netlify.app`)를 넣기
+2. `bridge/start-ai-bridge.bat` 더블클릭 (창을 켜 둔 동안만 연결)
+3. 같은 PC 브라우저에서 종목 화면 → AI 의견 → "Claude에게 묻기"
+
+허용한 사이트만 연결 프로그램을 쓸 수 있고, 127.0.0.1에서만 열립니다. 아이폰에서는 "요청문 복사" 후 Claude 앱에 붙여넣으세요.
+
+## 이론 출처
+그록 지식허브의 주식의코드(PER 밴드 ±σ, 공포탐욕·VIX 타이밍, 스마트머니), 기술적이론(캔들·추세·지지저항·추세선·거래량·이평·볼린저·RSI), 퀀트학습이론(조합C: EMA200 필터 + 돈치안 돌파 + ATR 트레일링 + 2% 리스크, ADX≥20). 조합C는 코인 4시간봉 검증 결과라 주식 일봉에는 참고용으로 표시합니다.
+
+참고용 분석 도구이며 투자 권유가 아닙니다.

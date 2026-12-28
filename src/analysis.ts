@@ -1,0 +1,256 @@
+// 종목 데이터 → 기술적·퀀트·수급·리스크 판단과 종합 점수
+import * as I from '../shared/indicators';
+import type { Bar } from '../shared/indicators';
+import { attractiveness, type Metrics, type PerBand, type QuarterRow } from '../shared/fundamentals';
+import { THEMES } from '../shared/universe';
+import { isNum, median } from './lib';
+
+export type StockData = {
+  symbol: string; name: string; price: number; prevClose: number; bars: Bar[]; spyBars: Bar[];
+  fundamentals: { metrics: Metrics; band: PerBand; quarters: QuarterRow[] } | null;
+  detail: null | {
+    targetMean: number | null; targetHigh: number | null; targetLow: number | null; analysts: number | null; recKey: string | null;
+    forwardPE: number | null; forwardEps: number | null; instPct: number | null; insiderPct: number | null; shortPctFloat: number | null; shortRatio: number | null;
+    nextEarnings: string | null; trend: { period: string; growth: number | null; epsAvg: number | null; up30: number | null; down30: number | null }[];
+    rec: { strongBuy: number; buy: number; hold: number; sell: number; strongSell: number } | null; sector: string | null; industry: string | null; summary: string | null;
+  };
+  sec: null | { sic: string; sicDesc: string; filings: { form: string; date: string; desc: string; url: string; items?: string }[]; form4Count90d: number };
+  earnings: { date: string | null; estimated: boolean };
+  at: string;
+};
+export type Universe = { builtAt: string; stocks: Record<string, UStock> };
+export type UStock = {
+  symbol: string; name: string; sic: string | null; sicDesc: string | null; themes: string[]; price: number; chg1d: number | null;
+  ret1m: number | null; ret3m: number | null; ret6m: number | null; mom12_1: number | null; fromHigh: number | null; above200: boolean | null;
+  vol60: number | null; beta: number | null; mdd1y: number | null; m: Metrics | null; band: { mean: number | null; sd: number | null; z: number | null; years: number } | null; attract: number | null;
+};
+
+export type Signal = { label: string; value: string; tone: 'good' | 'bad' | 'neutral'; why: string; source: string };
+
+export function technicals(bars: Bar[]) {
+  const c = bars.map((b) => b.c);
+  const price = c[c.length - 1];
+  const s20 = I.sma(c, 20), s50 = I.sma(c, 50), s200 = I.sma(c, 200), e200 = I.ema(c, 200);
+  const bb = I.bollinger(c), r = I.rsi(c), m = I.macd(c), a = I.adx(bars), at = I.atr(bars);
+  const dc = I.donchian(bars, 30), trail = I.atrTrailing(bars, 14, 4.5), st = I.supertrend(bars);
+  const ob = I.obv(bars), mf = I.mfi(bars), cm = I.cmf(bars);
+  const lv = I.srLevels(bars), tr = I.trendState(bars), tl = I.trendline(bars);
+  const L = I.lastNum;
+  const v = {
+    price, sma20: L(s20), sma50: L(s50), sma200: L(s200), ema200: L(e200), rsi: L(r), macd: L(m.line), macdSig: L(m.signal), macdHist: L(m.hist),
+    adx: L(a.adx), pdi: L(a.pdi), ndi: L(a.ndi), atr: L(at), bbPctB: L(bb.pctB), bbWidth: L(bb.width),
+    donHi: L(dc.upper), donLo: L(dc.lower), trail: L(trail.stop), stDir: st.dir[st.dir.length - 1], stLine: L(st.line),
+    mfi: L(mf), cmf: L(cm), hi52: Math.max(...bars.slice(-252).map((b) => b.h)), lo52: Math.min(...bars.slice(-252).map((b) => b.l)),
+  };
+  // 최근 60일 안의 골든·데드크로스
+  let cross: { kind: 'golden' | 'dead'; daysAgo: number } | null = null;
+  for (let i = c.length - 1; i > c.length - 61 && i > 0; i--) {
+    const a1 = s50[i], b1 = s200[i], a0 = s50[i - 1], b0 = s200[i - 1];
+    if (a1 == null || b1 == null || a0 == null || b0 == null) break;
+    if (a0 <= b0 && a1 > b1) { cross = { kind: 'golden', daysAgo: c.length - 1 - i }; break; }
+    if (a0 >= b0 && a1 < b1) { cross = { kind: 'dead', daysAgo: c.length - 1 - i }; break; }
+  }
+  // 볼린저 스퀴즈: 밴드 폭이 최근 1년 하위 15%
+  const widths = bb.width.slice(-252).filter(isNum);
+  const squeeze = v.bbWidth != null && widths.length > 50 && v.bbWidth <= [...widths].sort((x, y) => x - y)[Math.floor(widths.length * 0.15)];
+  const support = [...lv].filter((x) => x.kind === 'support').pop() ?? null;
+  const resistance = lv.find((x) => x.kind === 'resistance') ?? null;
+  const vol20 = bars.slice(-20).reduce((s, b) => s + b.v, 0) / 20, vol60 = bars.slice(-60).reduce((s, b) => s + b.v, 0) / 60;
+  const obvSlope = (n: number) => (ob.length > n ? ob[ob.length - 1] - ob[ob.length - 1 - n] : null);
+  return {
+    v, cross, squeeze, levels: lv, support, resistance, trend: tr, trendline: tl,
+    series: { s20, s50, s200, e200, bb, r, m, a, dc, trail, st },
+    flow: { ud5: I.upDownVolume(bars, 5), ud20: I.upDownVolume(bars, 20), obv5: obvSlope(5), obv20: obvSlope(20), volRatio: vol60 ? vol20 / vol60 : null, mfi: v.mfi, cmf: v.cmf, obv: ob },
+  };
+}
+export type Tech = ReturnType<typeof technicals>;
+
+export function chartSignals(t: Tech): Signal[] {
+  const v = t.v, out: Signal[] = [];
+  const P = v.price;
+  out.push({ label: '추세 (고점·저점)', value: t.trend.state, tone: t.trend.state === '상승 추세' ? 'good' : t.trend.state === '하락 추세' ? 'bad' : 'neutral', why: t.trend.detail, source: '기술적이론 3강' });
+  if (v.sma20 && v.sma50 && v.sma200) {
+    const bull = P > v.sma20 && v.sma20 > v.sma50 && v.sma50 > v.sma200, bear = P < v.sma20 && v.sma20 < v.sma50 && v.sma50 < v.sma200;
+    out.push({ label: '이동평균 배열', value: bull ? '정배열' : bear ? '역배열' : '혼조', tone: bull ? 'good' : bear ? 'bad' : 'neutral', why: `주가 ${P > v.sma200 ? '200일선 위' : '200일선 아래'}, 20·50·200일선 ${bull ? '위에서부터 차례로' : bear ? '아래에서부터 차례로' : '뒤섞여'} 놓여 있어요`, source: '기술적이론 7·8강' });
+  }
+  if (t.cross) out.push({ label: t.cross.kind === 'golden' ? '골든크로스' : '데드크로스', value: `${t.cross.daysAgo}일 전`, tone: t.cross.kind === 'golden' ? 'good' : 'bad', why: '50일선이 200일선을 ' + (t.cross.kind === 'golden' ? '위로' : '아래로') + ' 뚫었어요', source: '기술적이론 8강' });
+  if (t.support || t.resistance) {
+    const sd = t.support ? P / t.support.price - 1 : null, rd = t.resistance ? t.resistance.price / P - 1 : null;
+    out.push({ label: '지지·저항 자리', value: `${t.support ? `지지 $${t.support.price.toFixed(1)}` : '지지 없음'} / ${t.resistance ? `저항 $${t.resistance.price.toFixed(1)}` : '신고가 구간'}`, tone: sd != null && sd < 0.03 ? 'good' : rd != null && rd < 0.02 ? 'bad' : 'neutral', why: sd != null && sd < 0.03 ? '지지선 바로 위라 손절 자리가 가까워 위험 대비 보상이 좋아요' : rd != null && rd < 0.02 ? '저항선 바로 아래라 돌파 확인 전엔 서두르지 않는 게 좋아요' : '지지·저항 사이 중간 자리예요', source: '기술적이론 4강' });
+  }
+  if (t.trendline) {
+    const above = P >= t.trendline.valueNow;
+    out.push({ label: t.trendline.kind === 'up' ? '상승 추세선' : '하락 추세선', value: `$${t.trendline.valueNow.toFixed(1)} ${above ? '위' : '아래'}`, tone: t.trendline.kind === 'up' ? (above ? 'good' : 'bad') : above ? 'good' : 'bad', why: t.trendline.kind === 'up' ? (above ? '높아지는 저점을 이은 선 위에서 버티는 중' : '상승 추세선을 종가로 이탈, 되돌림에서 막히는지 확인') : above ? '하락 추세선을 위로 돌파' : '낮아지는 고점을 이은 선 아래', source: '기술적이론 5강' });
+  }
+  if (v.rsi != null) out.push({ label: 'RSI(14)', value: v.rsi.toFixed(0), tone: v.rsi < 30 ? 'good' : v.rsi > 70 ? 'neutral' : 'neutral', why: v.rsi > 70 ? '과매수 구간. 다만 강한 추세에선 오래 머물 수 있어 단독 매도 신호로 쓰지 않아요' : v.rsi < 30 ? '과매도 구간, 반등 후보' : '중립 구간', source: '기술적이론 11강 · 퀀트 7강' });
+  if (v.bbPctB != null) out.push({ label: '볼린저밴드', value: t.squeeze ? '스퀴즈' : `%B ${(v.bbPctB * 100).toFixed(0)}`, tone: t.squeeze ? 'good' : 'neutral', why: t.squeeze ? '밴드 폭이 1년 중 가장 좁은 편. 스퀴즈 후 돌파는 조건부 유효로 검증됐어요' : v.bbPctB > 1 ? '상단 밴드 위. 횡보장 평균회귀(되팔기)는 검증에서 폐기됐어요' : v.bbPctB < 0 ? '하단 밴드 아래' : '밴드 안쪽', source: '기술적이론 10강 · 퀀트 1·6강' });
+  if (v.macdHist != null) out.push({ label: 'MACD', value: v.macdHist > 0 ? '시그널 위' : '시그널 아래', tone: v.macdHist > 0 ? 'good' : 'bad', why: v.macdHist > 0 ? '단기 모멘텀이 살아 있어요' : '단기 모멘텀이 꺾였어요', source: '보조 지표' });
+  const vr = t.flow.volRatio;
+  if (vr != null) out.push({ label: '거래량', value: `평소의 ${(vr * 100).toFixed(0)}%`, tone: vr > 1.3 ? 'good' : vr < 0.7 ? 'neutral' : 'neutral', why: vr > 1.3 ? '최근 20일 거래량이 늘며 참여가 커졌어요' : vr < 0.7 ? '거래가 줄어 관심이 식은 상태' : '평소 수준', source: '기술적이론 6강' });
+  out.push({ label: '52주 고점 거리', value: `${((P / v.hi52 - 1) * 100).toFixed(1)}%`, tone: P / v.hi52 > 0.95 ? 'good' : P / v.hi52 < 0.7 ? 'bad' : 'neutral', why: P / v.hi52 > 0.95 ? '신고가 5% 이내. 모멘텀 연구에선 신고가 근처 종목이 더 가는 경향' : '고점까지 거리가 있어요', source: '퀀트 모멘텀' });
+  return out;
+}
+
+// 퀀트 현재 최선 전략 조합C 조건 (코인 4시간봉에서 검증, 주식 일봉엔 참고용)
+export function comboC(t: Tech) {
+  const v = t.v;
+  const rows = [
+    { name: 'EMA200 방향 필터', pass: v.ema200 != null && v.price > v.ema200, detail: v.ema200 ? `종가 $${v.price.toFixed(2)} vs EMA200 $${v.ema200.toFixed(2)}` : '데이터 부족', role: '거름망' },
+    { name: '돈치안 30봉 상단 돌파', pass: v.donHi != null && v.price > v.donHi, detail: v.donHi ? `직전 30일 최고가 $${v.donHi.toFixed(2)} (${((v.price / v.donHi - 1) * 100).toFixed(1)}%)` : '데이터 부족', role: '진입 신호' },
+    { name: 'ADX 20 이상 (추세장)', pass: v.adx != null && v.adx >= 20, detail: v.adx ? `ADX ${v.adx.toFixed(1)}, +DI ${v.pdi?.toFixed(0)} / -DI ${v.ndi?.toFixed(0)}` : '데이터 부족', role: '추세 강도' },
+  ];
+  const stop = v.trail, risk = stop ? v.price / stop - 1 : null;
+  return {
+    rows, stop, riskPct: risk,
+    // 2% 리스크 사이징: 스탑까지 잃으면 계좌의 2%만 잃는 비중
+    positionPct: risk && risk > 0 ? Math.min(1, 0.02 / risk) : null,
+    state: rows.every((r) => r.pass) ? '진입 조건 충족' : rows[0].pass ? '방향은 맞음, 돌파 대기' : '진입 금지 (EMA200 아래)',
+  };
+}
+
+export function risk(bars: Bar[], spy: Bar[]) {
+  const c = bars.map((b) => b.c);
+  const bc = I.betaCorr(bars, spy);
+  const rs = I.riskStats(c);
+  const spyC = spy.map((b) => b.c);
+  return {
+    vol20: I.annVol(c, 20), vol60: I.annVol(c, 60), beta: bc.beta, corr: bc.corr,
+    mdd1y: I.maxDrawdown(c.slice(-252)), mdd3y: I.maxDrawdown(c.slice(-756)),
+    var95: rs?.var95 ?? null, sharpe: rs?.sharpe ?? null, sortino: rs?.sortino ?? null, ret1y: rs?.annRet ?? null,
+    rs3m: I.ret(c, 63) != null && I.ret(spyC, 63) != null ? I.ret(c, 63)! - I.ret(spyC, 63)! : null,
+    rs6m: I.ret(c, 126) != null && I.ret(spyC, 126) != null ? I.ret(c, 126)! - I.ret(spyC, 126)! : null,
+    mom12_1: c.length > 252 ? c[c.length - 22] / c[c.length - 253] - 1 : null,
+  };
+}
+export type Risk = ReturnType<typeof risk>;
+
+// 동종업계: 같은 테마 → 없으면 같은 SEC 업종 코드 앞 3자리
+export function peers(sym: string, sic: string | null | undefined, uni: Universe | null) {
+  if (!uni) return { list: [] as UStock[], basis: '' };
+  const themes = THEMES.filter((t) => t.tickers.includes(sym));
+  let list: UStock[] = [];
+  let basis = '';
+  if (themes.length) {
+    const set = new Set(themes.flatMap((t) => t.tickers));
+    list = [...set].map((s) => uni.stocks[s]).filter(Boolean);
+    basis = themes.map((t) => t.name).join(', ');
+  } else if (sic) {
+    list = Object.values(uni.stocks).filter((s) => s.sic && s.sic.slice(0, 3) === sic.slice(0, 3));
+    if (list.length < 4) list = Object.values(uni.stocks).filter((s) => s.sic && s.sic.slice(0, 2) === sic.slice(0, 2));
+    basis = `SEC 업종코드 ${sic.slice(0, 3)} 계열`;
+  }
+  return { list: list.filter((s) => s.symbol !== sym), basis };
+}
+
+export const METRIC_ROWS: { key: keyof Metrics; label: string; fmt: 'x' | '%'; better: 'low' | 'high'; hint: string }[] = [
+  { key: 'per', label: 'PER (최근 4분기)', fmt: 'x', better: 'low', hint: '주가 ÷ 주당순이익. 이익 대비 몇 배에 거래되나' },
+  { key: 'perAnnualized', label: 'PER (최근 분기×4)', fmt: 'x', better: 'low', hint: '고성장주는 다음 분기 연환산 EPS로 본다 (주식의 코드 6강)' },
+  { key: 'pbr', label: 'PBR', fmt: 'x', better: 'low', hint: '시가총액 ÷ 자기자본' },
+  { key: 'psr', label: 'PSR', fmt: 'x', better: 'low', hint: '시가총액 ÷ 매출. 적자 기업 비교에 유용' },
+  { key: 'evEbitda', label: 'EV/EBITDA', fmt: 'x', better: 'low', hint: '부채까지 포함한 기업가치 ÷ 현금성 이익' },
+  { key: 'peg', label: 'PEG', fmt: 'x', better: 'low', hint: 'PER ÷ EPS 성장률. 1 미만이면 성장 대비 저평가' },
+  { key: 'roe', label: 'ROE', fmt: '%', better: 'high', hint: '자기자본으로 1년에 얼마를 버나' },
+  { key: 'roa', label: 'ROA', fmt: '%', better: 'high', hint: '총자산 대비 순이익' },
+  { key: 'grossMargin', label: '매출총이익률', fmt: '%', better: 'high', hint: '가격 결정력의 흔적' },
+  { key: 'opMargin', label: '영업이익률', fmt: '%', better: 'high', hint: '본업에서 남기는 비율' },
+  { key: 'netMargin', label: '순이익률', fmt: '%', better: 'high', hint: '' },
+  { key: 'revGrowth', label: '매출 성장률 (1년)', fmt: '%', better: 'high', hint: '최근 4분기 합 vs 1년 전' },
+  { key: 'epsGrowth', label: 'EPS 성장률 (1년)', fmt: '%', better: 'high', hint: '' },
+  { key: 'fcfYield', label: 'FCF 수익률', fmt: '%', better: 'high', hint: '잉여현금흐름 ÷ 시가총액' },
+  { key: 'shareholderYield', label: '주주환원율', fmt: '%', better: 'high', hint: '(배당 + 자사주 매입) ÷ 시가총액. 고금리기 안전마진 (주식의 코드 2강)' },
+  { key: 'divYield', label: '배당수익률', fmt: '%', better: 'high', hint: '' },
+  { key: 'debtToEquity', label: '부채비율', fmt: 'x', better: 'low', hint: '총부채 ÷ 자기자본 (금융사는 원래 높음)' },
+  { key: 'currentRatio', label: '유동비율', fmt: 'x', better: 'high', hint: '1년 안 갚을 빚 대비 현금화 가능한 자산' },
+];
+
+export function peerStats(list: UStock[], key: keyof Metrics) {
+  const vals = list.map((s) => s.m?.[key] as number | null).filter((v): v is number => isNum(v)).sort((a, b) => a - b);
+  // 평균은 위아래 10%를 잘라낸 절사평균 (적자 전환 등 극단값 때문)
+  const cut = Math.floor(vals.length * 0.1);
+  const trimmed = vals.slice(cut, vals.length - cut);
+  return { median: median(vals), mean: trimmed.length ? trimmed.reduce((a, b) => a + b, 0) / trimmed.length : null, n: vals.length };
+}
+
+// ---------- 종합 점수 ----------
+const cl = (x: number) => Math.max(0, Math.min(100, x));
+export type Score = { key: string; label: string; score: number | null; weight: number; why: string };
+export function scores(d: StockData, t: Tech, r: Risk, peerList: UStock[], macro: any | null, flowExtra: { instPct: number | null; shortPct: number | null }) {
+  const m = d.fundamentals?.metrics, b = d.fundamentals?.band;
+  const out: Score[] = [];
+  // 가치: PER 밴드 위치 70% + 업종 중앙값 대비 30%
+  const att = attractiveness(b?.z ?? null).score;
+  const pm = peerStats(peerList, 'per').median;
+  const rel = m?.per && pm ? cl(50 + (1 - m.per / pm) * 60) : null;
+  const val = att != null ? (rel != null ? att * 0.7 + rel * 0.3 : att) : rel;
+  out.push({ key: 'value', label: '가치', weight: 25, score: val != null ? Math.round(val) : null, why: att != null ? `PER 밴드 ${b!.z!.toFixed(2)}σ${rel != null ? `, 업종 PER 중앙값 ${pm!.toFixed(1)}배 대비 ${m!.per! < pm! ? '낮음' : '높음'}` : ''}` : 'PER 밴드를 계산할 수 없어요 (적자이거나 흑자 기간이 짧음)' });
+  // 퀄리티
+  if (m) {
+    const parts = [m.roe != null ? cl(m.roe * 400) : null, m.opMargin != null ? cl(m.opMargin * 300) : null, m.debtToEquity != null ? cl(100 - m.debtToEquity * 25) : null, m.fcfYield != null ? cl(50 + m.fcfYield * 1000) : null].filter(isNum);
+    out.push({ key: 'quality', label: '수익성·재무', weight: 20, score: parts.length ? Math.round(parts.reduce((a, b2) => a + b2, 0) / parts.length) : null, why: `ROE ${m.roe != null ? (m.roe * 100).toFixed(0) + '%' : '–'}, 영업이익률 ${m.opMargin != null ? (m.opMargin * 100).toFixed(0) + '%' : '–'}, 부채비율 ${m.debtToEquity?.toFixed(1) ?? '–'}배` });
+    const g = [m.revGrowth != null ? cl(40 + m.revGrowth * 200) : null, m.epsGrowth != null ? cl(40 + m.epsGrowth * 120) : null].filter(isNum);
+    out.push({ key: 'growth', label: '성장', weight: 15, score: g.length ? Math.round(g.reduce((a, b2) => a + b2, 0) / g.length) : null, why: `매출 ${m.revGrowth != null ? (m.revGrowth * 100).toFixed(0) + '%' : '–'}, EPS ${m.epsGrowth != null ? (m.epsGrowth * 100).toFixed(0) + '%' : '–'} (1년)` });
+  } else {
+    out.push({ key: 'quality', label: '수익성·재무', weight: 20, score: null, why: 'SEC 재무자료가 없어요 (해외 상장사 등)' });
+    out.push({ key: 'growth', label: '성장', weight: 15, score: null, why: 'SEC 재무자료가 없어요' });
+  }
+  // 추세: 차트 점수는 과거 백테스트에서 수익 기여가 확인되지 않아 비중을 낮게 둔다
+  const v = t.v;
+  const trendParts = [v.sma200 ? (v.price > v.sma200 ? 70 : 25) : null, t.trend.state === '상승 추세' ? 80 : t.trend.state === '하락 추세' ? 20 : 50, cl(100 + (v.price / v.hi52 - 1) * 250), r.rs6m != null ? cl(50 + r.rs6m * 150) : null].filter(isNum);
+  out.push({ key: 'trend', label: '추세·모멘텀', weight: 10, score: Math.round(trendParts.reduce((a, b2) => a + b2, 0) / trendParts.length), why: `${t.trend.state}, ${v.sma200 && v.price > v.sma200 ? '200일선 위' : '200일선 아래'}, 6개월 S&P 대비 ${r.rs6m != null ? (r.rs6m * 100).toFixed(0) + '%p' : '–'}` });
+  // 수급
+  const f = t.flow;
+  const flowParts = [f.ud20 != null ? cl(f.ud20 * 50) : null, f.cmf != null ? cl(50 + f.cmf * 250) : null, f.mfi, flowExtra.shortPct != null ? cl(80 - flowExtra.shortPct * 400) : null].filter(isNum);
+  out.push({ key: 'flow', label: '수급', weight: 10, score: flowParts.length ? Math.round(flowParts.reduce((a, b2) => a + b2, 0) / flowParts.length) : null, why: `20일 상승/하락 거래량 ${f.ud20?.toFixed(2) ?? '–'}, CMF ${f.cmf?.toFixed(2) ?? '–'}${flowExtra.shortPct != null ? `, 공매도 ${(flowExtra.shortPct * 100).toFixed(1)}%` : ''}` });
+  // 리스크 (낮을수록 높은 점수)
+  const riskParts = [r.vol60 != null ? cl(110 - r.vol60 * 150) : null, r.beta != null ? cl(110 - r.beta * 40) : null, cl(100 + r.mdd1y * 150)].filter(isNum);
+  out.push({ key: 'risk', label: '안정성', weight: 10, score: Math.round(riskParts.reduce((a, b2) => a + b2, 0) / riskParts.length), why: `변동성 ${r.vol60 != null ? (r.vol60 * 100).toFixed(0) + '%' : '–'}, 베타 ${r.beta?.toFixed(2) ?? '–'}, 1년 최대낙폭 ${(r.mdd1y * 100).toFixed(0)}%` });
+  // 매크로 적합도
+  if (macro?.regime) {
+    const theme = THEMES.find((x) => x.tickers.includes(d.symbol));
+    const style = theme?.macro ?? (r.beta != null && r.beta > 1.2 ? 'growth' : 'defensive');
+    const k = macro.regime.key;
+    const table: Record<string, Record<string, number>> = {
+      'risk-on': { growth: 80, cyclical: 75, commodity: 60, rate: 55, defensive: 40 },
+      neutral: { growth: 55, cyclical: 55, commodity: 50, rate: 50, defensive: 55 },
+      'risk-off': { growth: 25, cyclical: 30, commodity: 45, rate: 50, defensive: 80 },
+    };
+    const styleName: Record<string, string> = { growth: '성장주', cyclical: '경기민감주', commodity: '원자재주', rate: '금리민감주', defensive: '방어주' };
+    out.push({ key: 'macro', label: '매크로 궁합', weight: 10, score: table[k]?.[style] ?? 50, why: `${macro.regime.label}에서 ${styleName[style]} 성격` });
+  } else out.push({ key: 'macro', label: '매크로 궁합', weight: 10, score: null, why: '매크로 데이터를 불러오는 중이에요' });
+
+  const valid = out.filter((s) => s.score != null);
+  const wsum = valid.reduce((a, s) => a + s.weight, 0);
+  const total = wsum ? Math.round(valid.reduce((a, s) => a + s.score! * s.weight, 0) / wsum) : null;
+  const grade = total == null ? '–' : total >= 75 ? 'A' : total >= 62 ? 'B' : total >= 50 ? 'C' : total >= 38 ? 'D' : 'E';
+  return { list: out, total, grade };
+}
+
+// ---------- AI 의견 요청문 ----------
+export function aiPrompt(d: StockData, t: Tech, r: Risk, sc: ReturnType<typeof scores>, peerList: UStock[], peerBasis: string, macro: any | null) {
+  const m = d.fundamentals?.metrics, b = d.fundamentals?.band;
+  const f = (x: number | null | undefined, k = 2) => (isNum(x) ? x.toFixed(k) : '없음');
+  const p = (x: number | null | undefined) => (isNum(x) ? (x * 100).toFixed(1) + '%' : '없음');
+  const lines: string[] = [];
+  lines.push(`당신은 미국 주식 애널리스트입니다. 아래 데이터만 근거로 ${d.name} (${d.symbol})에 대한 의견을 한국어로 써 주세요.`);
+  lines.push('형식: 1) 한 줄 결론(매수 매력도 상/중/하) 2) 가치평가(주식의 코드: PER 밴드 표준편차 기준) 3) 차트 자리 4) 매크로 장세와의 궁합 5) 리스크 3가지 6) 분할 매수·손절 가격 제안. 데이터에 없는 사실은 지어내지 말고 "데이터 없음"이라고 쓰세요.');
+  lines.push(`\n[가격] 현재가 $${f(d.price)}, 52주 고점 $${f(t.v.hi52)} / 저점 $${f(t.v.lo52)}`);
+  if (m) {
+    lines.push(`[재무 (SEC 공시, 기준 ${m.asOf})] PER ${f(m.per, 1)}배, 분기 연환산 PER ${f(m.perAnnualized, 1)}배, PBR ${f(m.pbr, 1)}, PSR ${f(m.psr, 1)}, EV/EBITDA ${f(m.evEbitda, 1)}, PEG ${f(m.peg)}, ROE ${p(m.roe)}, 영업이익률 ${p(m.opMargin)}, 매출성장 ${p(m.revGrowth)}, EPS성장 ${p(m.epsGrowth)}, FCF수익률 ${p(m.fcfYield)}, 주주환원율 ${p(m.shareholderYield)}, 부채비율 ${f(m.debtToEquity)}`);
+    const keys = ['per', 'pbr', 'roe', 'opMargin', 'revGrowth'] as const;
+    lines.push(`[동종업계 중앙값: ${peerBasis}, ${peerList.length}개사] ` + keys.map((k) => `${k} ${f(peerStats(peerList, k).median)}`).join(', '));
+  }
+  if (b?.mean != null) lines.push(`[PER 밴드 ${b.years}년] 평균 ${f(b.mean, 1)}배, 표준편차 ${f(b.sd, 1)}, 현재 ${f(b.current, 1)}배 = ${f(b.z)}σ. 밴드 가격: ${b.bandPrices.map((x) => `${x.k > 0 ? '+' : ''}${x.k}σ $${x.price.toFixed(0)}`).join(', ')}`);
+  if (d.detail) lines.push(`[애널리스트] 목표가 평균 $${f(d.detail.targetMean)} (${d.detail.analysts ?? '?'}명), 선행 PER ${f(d.detail.forwardPE, 1)}, 기관 보유 ${p(d.detail.instPct)}, 공매도 비율 ${p(d.detail.shortPctFloat)}`);
+  lines.push(`[차트] ${chartSignals(t).map((s) => `${s.label}: ${s.value}`).join(' / ')}`);
+  lines.push(`[지표] 20일선 ${f(t.v.sma20)}, 50일선 ${f(t.v.sma50)}, 200일선 ${f(t.v.sma200)}, RSI ${f(t.v.rsi, 0)}, ADX ${f(t.v.adx, 0)}, ATR ${f(t.v.atr)}, ATR 트레일링 스탑(4.5배) ${f(t.v.trail)}`);
+  lines.push(`[수급] 20일 상승/하락 거래량 비 ${f(t.flow.ud20)}, 5일 ${f(t.flow.ud5)}, CMF ${f(t.flow.cmf)}, MFI ${f(t.flow.mfi, 0)}, 최근 90일 내부자 거래 공시 ${d.sec?.form4Count90d ?? '없음'}건`);
+  lines.push(`[리스크] 60일 변동성 ${p(r.vol60)}, 베타 ${f(r.beta)}, 1년 최대낙폭 ${p(r.mdd1y)}, 일간 VaR95 ${p(r.var95)}, 샤프 ${f(r.sharpe)}`);
+  if (macro) {
+    lines.push(`[매크로] ${macro.regime.label} (${macro.regime.reasons.map((x: any) => x.text).join('; ')})`);
+    lines.push(`공포탐욕 근사 ${macro.fearGreed.score} (${macro.fearGreed.label}), ` + macro.tiles.filter((x: any) => ['tnx', 'fvx', 'spread', 'dxy', 'wti', 'vix', 'iwmqqq', 'credit'].includes(x.id)).map((x: any) => `${x.name} ${x.value.toFixed(2)}${x.unit === '%' ? '%' : ''} (1개월 ${x.unit === '%' ? (x.chg1m * 100).toFixed(0) + 'bp' : (x.chg1m * 100).toFixed(1) + '%'})`).join(', '));
+  }
+  lines.push(`[다음 실적 발표] ${d.earnings.date ?? '없음'}${d.earnings.estimated ? ' (추정)' : ''}`);
+  lines.push(`[이 도구의 종합 점수] ${sc.total}점 ${sc.grade}등급: ` + sc.list.map((s) => `${s.label} ${s.score ?? '–'}`).join(', '));
+  lines.push('\n참고 원칙: 주가 = EPS × PER. 과거 PER 평균 -1σ 아래는 매수 우위, +2σ 위는 과열. 매수 타이밍은 공포탐욕 30 이하와 VIX 저항 도달이 겹칠 때. 차트 점수는 과거 백테스트에서 수익 기여가 확인되지 않았으니 보조 근거로만 쓰세요.');
+  return lines.join('\n');
+}

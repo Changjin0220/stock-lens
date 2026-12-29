@@ -2,6 +2,8 @@
 import { macro } from './macro';
 import { sectors, sectorDetail, stock, quotes, calendar } from './market';
 import { news, search } from './sources';
+import { isKr } from '../shared/kr-universe';
+import { krStock, krQuotes, krSectors, krSectorDetail, krMacro, krSearch, dartReport } from './kr';
 
 const json = (data: unknown, maxAge = 300) =>
   new Response(JSON.stringify(data), {
@@ -18,13 +20,25 @@ export async function route(req: Request): Promise<Response> {
   const list = (k: string) => q(k).split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
   try {
     switch (p[0]) {
-      case 'macro': return json(await macro(), 900);
-      case 'sectors': return json(await sectors(), 3600);
-      case 'sector': return json(await sectorDetail(p[1]), 1800);
-      case 'stock': return json(await stock(p[1]), 600);
-      case 'quotes': return json(await quotes(list('symbols')), 300);
-      case 'news': return json(await news(q('q'), Number(q('days') || 7), 30), 1800);
-      case 'search': return json(await search(q('q')), 3600);
+      case 'macro': return json(q('m') === 'KR' ? await krMacro() : await macro(), 900);
+      case 'sectors': return json(q('m') === 'KR' ? await krSectors() : await sectors(), 3600);
+      case 'sector': return json(p[1]?.startsWith('kr-') ? await krSectorDetail(p[1]) : await sectorDetail(p[1]), 1800);
+      case 'stock': return json(isKr(p[1] ?? '') ? await krStock(p[1]) : await stock(p[1]), 600);
+      case 'quotes': {
+        const l = list('symbols');
+        const [a, b] = await Promise.all([quotes(l.filter((s) => !isKr(s))), krQuotes(l.filter(isKr))]);
+        return json([...a, ...b], 300);
+      }
+      case 'news': return json(await news(q('q'), Number(q('days') || 7), 30, q('lang') === 'ko' ? 'ko' : 'en'), 1800);
+      case 'search': return json(q('m') === 'KR' ? krSearch(q('q')) : await search(q('q')), 3600);
+      case 'dart': {
+        // /api/dart/005930/2026/3 → 그 분기 재무제표 한 건. 지난 보고서는 바뀌지 않아 오래 캐시한다.
+        const [code, y, qq] = [p[1], Number(p[2]), Number(p[3]) as 1 | 2 | 3 | 4];
+        if (!isKr(code ?? '') || !(y > 2014) || ![1, 2, 3, 4].includes(qq)) return new Response(JSON.stringify({ error: 'bad request' }), { status: 400 });
+        const r = await dartReport(code, y, qq);
+        const old = y < new Date().getFullYear() - 1;
+        return json(r ?? { missing: true, year: y, q: qq }, r ? (old ? 30 * 86400 : 86400) : 6 * 3600);
+      }
       case 'calendar': return json(await calendar(list('symbols')), 3600);
       default: return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
     }

@@ -1,5 +1,9 @@
 // 섹터 열기(뉴스+가격+거래량), 종목 시세 요약, 종목 상세 묶음
-import { chart, cached, pool, news, companyFacts, submissions, yahooDetail, finnhubEarnings, type Chart } from './sources';
+import { chart, cached, pool, news, companyFacts, submissions, yahooDetail, finnhubEarnings, finnhubIpos, type Chart } from './sources';
+import { KR_EVENTS } from '../shared/calendar-kr';
+import { isKr } from '../shared/kr-universe';
+import { krIpos, dartList, corpOf } from './kr';
+import { filingDeadline, latestAvailable } from '../shared/dart';
 import { THEMES } from '../shared/universe';
 import { sma, ret, lastNum } from '../shared/indicators';
 import { analyzeFacts } from '../shared/fundamentals';
@@ -101,17 +105,39 @@ export async function stock(sym: string) {
   });
 }
 
-export async function calendar(symbols: string[]) {
+export async function calendar(all: string[]) {
   const today = new Date().toISOString().slice(0, 10);
-  const macro = MACRO_EVENTS.filter((e) => e.date >= new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10));
+  const since = new Date(Date.now() - 45 * 86400000).toISOString().slice(0, 10);
+  const symbols = all.filter((s) => !isKr(s)), codes = all.filter(isKr);
+  const macro = MACRO_EVENTS.filter((e) => e.date >= since).map((e) => ({ ...e, market: 'US' }));
+  const kr = KR_EVENTS.filter((e) => e.date >= since).map((e) => ({ ...e, market: 'KR' }));
   const fh = await finnhubEarnings(symbols);
-  const earn = await pool(symbols.slice(0, 30), 4, async (s) => {
-    const f = fh?.find((x) => x.symbol === s);
-    if (f) return { symbol: s, date: f.date, estimated: false };
-    const d = await yahooDetail(s);
-    if (d?.nextEarnings) return { symbol: s, date: d.nextEarnings, estimated: false };
-    const sub = await submissions(s);
-    return sub?.nextEarningsEst ? { symbol: s, date: sub.nextEarningsEst, estimated: true } : null;
-  });
-  return { today, macro, earnings: earn.filter(Boolean) };
+  const [earn, krEarn, krIpo, usIpo] = await Promise.all([
+    pool(symbols.slice(0, 30), 4, async (s) => {
+      const f = fh?.find((x) => x.symbol === s);
+      if (f) return { symbol: s, date: f.date, estimated: false, market: 'US' };
+      const d = await yahooDetail(s);
+      if (d?.nextEarnings) return { symbol: s, date: d.nextEarnings, estimated: false, market: 'US' };
+      const sub = await submissions(s);
+      return sub?.nextEarningsEst ? { symbol: s, date: sub.nextEarningsEst, estimated: true, market: 'US' } : null;
+    }),
+    // 한국: 최근 '잠정실적' 공시가 있으면 그 날짜(지난 일정), 다음 정기보고서 기한(예정)
+    pool(codes.slice(0, 30), 4, async (c) => {
+      const corp = corpOf(c);
+      const list = corp ? await dartList(corp[0], 100, undefined, 'I').catch(() => []) : [];
+      const prelim = list.find((f) => /잠정|영업\(잠정\)실적/.test(f.title));
+      const last = latestAvailable();
+      const nq = last.q === 4 ? { y: last.y + 1, q: 1 } : { y: last.y, q: last.q + 1 };
+      const out = [{ symbol: c, name: corp?.[1] ?? c, date: filingDeadline(nq.y, nq.q), estimated: true, market: 'KR', note: '정기보고서 기한. 잠정실적은 보통 더 빨라요' }];
+      if (prelim) out.push({ symbol: c, name: corp?.[1] ?? c, date: prelim.date, estimated: false, market: 'KR', note: prelim.title });
+      return out;
+    }),
+    krIpos().catch(() => []),
+    finnhubIpos(),
+  ]);
+  const ipos = [
+    ...krIpo.filter((r: any, i: number, a: any[]) => a.findIndex((x) => x.corp === r.corp) === i).map((r: any) => ({ date: r.date, name: r.corp, market: 'KR', note: `${r.title} 제출 (DART)`, url: r.url })),
+    ...(usIpo ?? []).map((r) => ({ date: r.date, name: `${r.name}${r.symbol ? ` (${r.symbol})` : ''}`, market: 'US', note: `${r.exchange ?? ''} ${r.price ? `공모가 ${r.price}` : ''} ${r.status ?? ''}`.trim(), url: '' })),
+  ];
+  return { today, macro, kr, earnings: [...earn.filter(Boolean), ...krEarn.filter(Boolean).flat()], ipos, finnhub: !!process.env.FINNHUB_API_KEY, dart: !!process.env.DART_API_KEY };
 }

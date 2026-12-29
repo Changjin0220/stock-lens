@@ -155,9 +155,10 @@ export async function submissions(symbol: string) {
 
 // ---------- 뉴스 ----------
 export type News = { title: string; link: string; source: string; date: string };
-export async function news(query: string, days = 7, limit = 30): Promise<News[]> {
-  return cached(`news:${query}:${days}`, 1800, async () => {
-    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${query} when:${days}d`)}&hl=en-US&gl=US&ceid=US:en`;
+export async function news(query: string, days = 7, limit = 30, lang: 'en' | 'ko' = 'en'): Promise<News[]> {
+  return cached(`news:${lang}:${query}:${days}`, 1800, async () => {
+    const loc = lang === 'ko' ? 'hl=ko&gl=KR&ceid=KR:ko' : 'hl=en-US&gl=US&ceid=US:en';
+    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(`${query} when:${days}d`)}&${loc}`;
     let r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) });
     if (!r.ok) { await new Promise((ok) => setTimeout(ok, 1200)); r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) }); }
     if (!r.ok) throw new Error(`news ${r.status}`);
@@ -184,6 +185,28 @@ export async function finnhubEarnings(symbols: string[]) {
     const j = await getJSON(`https://finnhub.io/api/v1/calendar/earnings?from=${from}&to=${to}&token=${key}`);
     return (j.earningsCalendar ?? []) as { symbol: string; date: string; hour: string; epsEstimate: number | null }[];
   }).then((rows) => rows.filter((r) => symbols.includes(r.symbol))).catch(() => null);
+}
+
+// 미국 상장 예정 (Finnhub 키가 있을 때만)
+export async function finnhubIpos() {
+  const key = process.env.FINNHUB_API_KEY;
+  if (!key) return null;
+  const from = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const to = new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10);
+  return cached(`fhipo:${from}`, 6 * 3600, async () => {
+    const j = await getJSON(`https://finnhub.io/api/v1/calendar/ipo?from=${from}&to=${to}&token=${key}`);
+    return (j.ipoCalendar ?? []) as { symbol: string; name: string; date: string; exchange: string; price: string; status: string }[];
+  }).catch(() => null);
+}
+
+// FRED 시계열 (FRED_API_KEY가 있을 때만). 최근 관측치를 오래된 순으로.
+export async function fred(series: string, limit = 400) {
+  const key = process.env.FRED_API_KEY;
+  if (!key) return null;
+  return cached(`fred:${series}`, 6 * 3600, async () => {
+    const j = await getJSON(`https://api.stlouisfed.org/fred/series/observations?series_id=${series}&api_key=${key}&file_type=json&sort_order=desc&limit=${limit}`);
+    return (j.observations ?? []).map((o: any) => ({ date: o.date as string, v: Number(o.value) })).filter((o: any) => Number.isFinite(o.v)).reverse() as { date: string; v: number }[];
+  }).catch(() => null);
 }
 
 export async function pool<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>): Promise<(R | null)[]> {

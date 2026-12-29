@@ -6,17 +6,28 @@
 - `src/` 화면(React). `analysis.ts`(신호·조합C·리스크·점수·AI 요청문), `pages/`(Home·Sector·Stock·Watchlist·Calendar), `components/charts.tsx`(곡선·밴드·가격 차트), `components/AiPanel.tsx`, `export.ts`(PNG·PDF)
 - `scripts/build-universe.ts` 동종업계 데이터 생성 → `public/data/universe.json`
 - `bridge/` PC용 Claude·Codex CLI 연결 프로그램
+- 한국 (2026-12-29 추가)
+  - `server/kr.ts`: 네이버 증권(지표·투자자별 매매·국고채), DART(재무제표 `fnlttSinglAcntAll`, 공시 목록), 한국 매크로·섹터·종목 묶음
+  - `shared/dart.ts`: DART 행 정리, 3개월/누적 값, 4분기 = 연간 − 3분기 누적, 현금흐름은 누적 차이, 표 순서 재정렬, 영업이익 분해, PER 밴드용 EPS
+  - `shared/kr-universe.ts`(14개 테마), `shared/calendar-kr.ts`(금통위 확정일 + 예상일), `shared/flags.ts`(발굴용 기술 신호), `shared/data/kr-corps.json`(종목코드 → DART 고유번호, 상장사 4,033개)
+  - `src/kr.ts`(DART 보고서를 브라우저가 분기별로 동시에 받는 훅), `src/pages/Dart.tsx`(공시지표보기), `src/pages/Discover.tsx`(종목 발굴)
+  - `/api/dart/:code/:year/:q` 분기 하나씩. DART가 한 건에 5~10초라 서버에서 묶지 않고 화면이 나눠 요청한다 (넷리파이 함수 10초 제한)
+  - 시장 전환은 localStorage `sl.mkt`. 종목코드 6자리면 자동으로 한국 화면
 
 ## 실행
 `npm install` → `npm run dev` (http://localhost:5173). 타입 검사 `npx tsc --noEmit`.
 
 ## 다음에 손볼 후보
-1. 키 연동: Finnhub(실적일·추정치), FRED(2년물 금리 DGS2, 실질금리) — `server/sources.ts`에 함수 추가, 키는 환경변수
-2. 테마·종목 목록 다듬기 — `shared/universe.ts`
-3. 점수 가중치 조정 — `src/analysis.ts`의 `scores()`
-4. 2028년 경제 일정 추가 — `shared/calendar.ts`
+1. 키 넣기: Netlify에 `DART_API_KEY`·`FRED_API_KEY`·`FINNHUB_API_KEY`, GitHub Secrets에 `DART_API_KEY` (코드 연동은 끝남)
+2. 테마·종목 목록 다듬기 — `shared/universe.ts`, `shared/kr-universe.ts` (바꾸면 `npm run build:kr`)
+3. 한국 물가·고용·GDP 날짜는 예상일. 국가데이터처·한국은행 공식 일정으로 `shared/calendar-kr.ts` 고치기
+4. 한국 상장(청약·상장일) 일정은 DART 증권신고서 제출만 보여 줌. 실제 청약일은 신고서 본문에 있어 파싱이 필요
+5. 한국 섹터 첫 로딩이 6~7초(100종목 시세). 느리면 universe-kr.json 값으로 바꾸는 방법이 있음
+6. 점수 가중치 조정 — `src/analysis.ts`의 `scores()`
+7. 2028년 경제 일정 추가 — `shared/calendar.ts`
 
 ## 지켜야 할 것
-- 색: 상승 빨강 #e5383b, 하락 파랑 #1f6fe0, 저평가 #00a888, 고평가 #f47230, 브랜드 #5531e0 (`src/styles.css` 맨 위)
+- 색: 상승 빨강 #e5383b, 하락 파랑 #1f6fe0, 캘린더 글자색 미국 #d1293d·한국 #1d5fd8 (사용자 요청), 저평가 #00a888, 고평가 #f47230, 브랜드 #5531e0 (`src/styles.css` 맨 위)
 - 차트 점수는 과거 백테스트에서 수익 기여가 없어서 종합점수 비중 10%로 둠
 - 조합C는 코인 4시간봉 검증 결과라 주식에는 "참고용" 표시 유지
+- DART 키는 저장소에 올리지 않는다 (`.env`는 gitignore). 넷리파이 환경변수와 GitHub Secrets로만

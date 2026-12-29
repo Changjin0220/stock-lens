@@ -6,6 +6,7 @@ import { chart, companyFacts, submissions, pool } from '../server/sources';
 import { analyzeFacts, attractiveness } from '../shared/fundamentals';
 import { quoteSummary } from '../server/market';
 import { annVol, betaCorr, maxDrawdown } from '../shared/indicators';
+import { techFlags } from '../shared/flags';
 
 const spy = await chart('SPY', '2y', '1d');
 let done = 0;
@@ -28,8 +29,9 @@ const rows = await pool(ALL_TICKERS, 4, async (sym) => {
     price: q.price, chg1d: q.chg1d, ret1m: q.ret1m, ret3m: q.ret3m, ret6m: q.ret6m, mom12_1: q.mom12_1, fromHigh: q.fromHigh, above200: q.above200,
     vol60: annVol(cl, 60), beta: bc.beta, mdd1y: maxDrawdown(cl.slice(-252)),
     m: f?.metrics ?? null,
-    band: f ? { mean: f.band.mean, sd: f.band.sd, z: f.band.z, years: f.band.years } : null,
+    band: f ? { mean: f.band.mean, sd: f.band.sd, z: f.band.z, years: f.band.years, current: f.band.current } : null,
     attract: attractiveness(f?.band.z ?? null).score,
+    flags: techFlags(daily.bars),
   };
 });
 const stocks = Object.fromEntries(rows.filter(Boolean).map((r) => [r!.symbol, r]));

@@ -1,5 +1,5 @@
 // 매크로 대시보드: 스마트머니 흐름(주식의 코드 8강) + 공포탐욕 근사 + 장세 판정
-import { chart, cached, pool, type Chart } from './sources';
+import { chart, cached, pool, fred, type Chart } from './sources';
 import { sma, ret, lastNum } from '../shared/indicators';
 
 const SYMS: { id: string; sym: string; name: string; unit: '%' | 'pt' | '$' | ''; hint: string }[] = [
@@ -63,6 +63,21 @@ export async function macro() {
       ratioTile('cugold', '구리/금 비율', closes('HG=F'), closes('GC=F'), '오르면 경기 낙관, 내리면 안전 선호'),
     ].filter(Boolean) as MacroTile[];
     tiles.push(...extra);
+
+    // FRED 키가 있으면 2년물·실질금리·하이일드 스프레드를 더한다 (주식의 코드 8강: 2년물은 연준 기대)
+    const FRED = [
+      { id: 'dgs2', s: 'DGS2', name: '미국 2년물 금리', hint: '연준 금리 경로 기대. 10년물보다 높으면 역전' },
+      { id: 'real10', s: 'DFII10', name: '10년 실질금리 (TIPS)', hint: '오르면 성장주·금 가격에 부담' },
+      { id: 't10y2y', s: 'T10Y2Y', name: '장단기 금리차 (10년-2년)', hint: '역전 후 다시 벌어질 때 침체가 오곤 했어요' },
+      { id: 'hyoas', s: 'BAMLH0A0HYM2', name: '하이일드 스프레드', hint: '벌어지면 신용 경계, 좁으면 위험 선호' },
+    ];
+    const fr = await Promise.all(FRED.map((f) => fred(f.s)));
+    FRED.forEach((f, i) => {
+      const o = fr[i];
+      if (!o || o.length < 25) return;
+      const c = o.map((x) => x.v), v = c[c.length - 1];
+      tiles.push({ id: f.id, name: f.name, unit: '%', hint: `${f.hint} (FRED)`, value: v, chg1d: v - c[c.length - 2], chg1m: v - c[c.length - 22], spark: c.slice(-90) });
+    });
 
     // 공포·탐욕 근사 (CNN 지수의 구성 방식을 공개 시세로 재현, 0=극단 공포 100=극단 탐욕)
     const spy = closes('SPY'), vix = closes('^VIX'), tlt = closes('TLT'), hyg = closes('HYG'), ief = closes('IEF');
@@ -146,6 +161,6 @@ export async function macro() {
     }
     const regime = score >= 2 ? { key: 'risk-on', label: '위험 선호 장세' } : score <= -2 ? { key: 'risk-off', label: '위험 회피 장세' } : { key: 'neutral', label: '중립 장세' };
 
-    return { at: new Date().toISOString(), tiles, fearGreed: { score: fg, label: fgLabel, comps }, buyTiming, regime: { ...regime, score, reasons } };
+    return { at: new Date().toISOString(), market: 'US', fred: !!process.env.FRED_API_KEY, tiles, fearGreed: { score: fg, label: fgLabel, comps }, buyTiming, regime: { ...regime, score, reasons } };
   });
 }

@@ -1,9 +1,10 @@
-import { useApi, pct, num, signClass, kDate, isNum } from '../lib';
+import { useApi, pct, num, signClass, kDate, isNum, useMarket, type Market } from '../lib';
 import { FearGauge, Spark } from '../components/charts';
 import { HeatList } from './Sector';
 import { MACRO_EVENTS, EVENT_LABEL } from '../../shared/calendar';
+import { KR_EVENTS, KR_EVENT_LABEL } from '../../shared/calendar-kr';
 
-export function useMacro() { return useApi<any>('/api/macro'); }
+export function useMacro(m: Market = 'US') { return useApi<any>(m === 'KR' ? '/api/macro?m=KR' : '/api/macro'); }
 
 function fmtVal(t: any) {
   if (t.unit === '%') return `${t.value.toFixed(2)}%`;
@@ -34,9 +35,13 @@ export function MacroTiles({ tiles }: { tiles: any[] }) {
 }
 
 export default function Home() {
-  const m = useMacro();
+  const mk = useMarket();
+  const kr = mk === 'KR';
+  const m = useMacro(mk);
   const today = new Date().toISOString().slice(0, 10);
-  const soon = MACRO_EVENTS.filter((e) => e.date >= today).slice(0, 6);
+  const soon = kr
+    ? KR_EVENTS.filter((e) => e.date >= today && e.kind !== 'KFILE').slice(0, 6).map((e) => ({ ...e, label: KR_EVENT_LABEL[e.kind], tz: '한국시간' }))
+    : MACRO_EVENTS.filter((e) => e.date >= today).slice(0, 6).map((e) => ({ ...e, label: EVENT_LABEL[e.kind], tz: '미국 동부시간' }));
   const d = m.data;
   return (
     <>
@@ -46,12 +51,18 @@ export default function Home() {
           {m.error && <div className="err">매크로 데이터를 불러오지 못했어요: {m.error}</div>}
           {d && (
             <>
-              <h1><small>오늘의 미국 시장 · {new Date(d.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 기준</small>{d.regime.label}</h1>
+              <h1><small>오늘의 {kr ? '한국' : '미국'} 시장 · {new Date(d.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 기준</small>{d.regime.label}</h1>
               <ul className="reasons">
                 {d.regime.reasons.map((r: any) => (
                   <li key={r.text}><span className={`dot ${r.sign > 0 ? 'p' : r.sign < 0 ? 'n' : 'z'}`}>{r.sign > 0 ? '+' : r.sign < 0 ? '−' : '·'}</span>{r.text}</li>
                 ))}
               </ul>
+              {d.investorToday && (
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+                  <span className="muted small" style={{ alignSelf: 'center' }}>코스피 투자자별 순매수 ({d.investorToday.date.slice(4, 6)}/{d.investorToday.date.slice(6)})</span>
+                  {([['외국인', d.investorToday.foreign], ['기관', d.investorToday.institution], ['개인', d.investorToday.individual]] as const).map(([k, v]) => <span key={k} className="pill"><b>{k}</b><span className={`num ${signClass(v)}`}>{v != null ? `${v > 0 ? '+' : ''}${v.toLocaleString()}억` : '–'}</span></span>)}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -84,7 +95,7 @@ export default function Home() {
 
       <section className="section">
         <h2>스마트머니 흐름</h2>
-        <p className="lead">주식·채권·달러·원자재 가격을 함께 읽어요. 금리가 오르면 성장주가, 달러가 오르면 위험자산이 부담을 받아요.</p>
+        <p className="lead">{kr ? '코스피·코스닥과 함께 환율, 국고채, 미국 반도체·금리를 읽어요. 원화가 약해지면 외국인 매도가, 미국 반도체가 강하면 한국 대형 반도체주가 힘을 받기 쉬워요.' : '주식·채권·달러·원자재 가격을 함께 읽어요. 금리가 오르면 성장주가, 달러가 오르면 위험자산이 부담을 받아요.'}</p>
         {d ? <MacroTiles tiles={d.tiles} /> : <div className="grid g4">{Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton" style={{ height: 150 }} />)}</div>}
         {d && (
           <details className="panel tight" style={{ marginTop: 14 }}>
@@ -102,7 +113,7 @@ export default function Home() {
           <a className="btn sm" href="#/sectors">전체 섹터 보기</a>
         </div>
         <p className="lead" style={{ margin: '4px 0 18px', color: 'var(--ink-2)' }}>최근 7일 뉴스량, 1·3개월 가격 흐름, 거래량 급증을 합친 열기 점수예요.</p>
-        <HeatList limit={6} />
+        <HeatList limit={6} market={mk} />
       </section>
 
       <section className="section">
@@ -113,14 +124,14 @@ export default function Home() {
         <div className="grid g3" style={{ marginTop: 16 }}>
           {soon.map((e) => (
             <div className="tile" key={e.date + e.kind}>
-              <span className="name">{kDate(e.date)} · 미국 동부시간</span>
-              <span style={{ fontWeight: 800, fontSize: 17, marginTop: 4 }}><span className={`ev ${e.kind}`} style={{ marginRight: 8 }}>{EVENT_LABEL[e.kind]}</span>{e.title}</span>
+              <span className="name">{kDate(e.date)} · {e.tz}</span>
+              <span style={{ fontWeight: 800, fontSize: 17, marginTop: 4 }}><span className={`ev ${kr ? 'kr' : 'us'}`} style={{ marginRight: 8 }}>{e.label}</span>{e.title}</span>
               {e.note && <span className="hint">{e.note}</span>}
             </div>
           ))}
         </div>
       </section>
-      <p className="foot">시세는 야후 파이낸스, 재무는 SEC 공시(XBRL), 뉴스는 구글 뉴스에서 가져와요. 투자 판단의 참고용이며 매수·매도 권유가 아니에요.</p>
+      <p className="foot">{kr ? '시세는 야후 파이낸스·네이버 증권, 재무·공시는 DART, 국고채는 네이버(레피니티브), 뉴스는 구글 뉴스에서 가져와요.' : `시세는 야후 파이낸스, 재무는 SEC 공시(XBRL)${d?.fred ? ', 금리 일부는 FRED' : ''}, 뉴스는 구글 뉴스에서 가져와요.`} 투자 판단의 참고용이며 매수·매도 권유가 아니에요.</p>
     </>
   );
 }

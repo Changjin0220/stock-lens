@@ -36,7 +36,7 @@ export function FearGauge({ score, label }: { score: number | null; label: strin
 }
 
 // ---------- 표준분포 곡선 (주식의 코드) ----------
-export function BellCurve({ band, height = 190 }: { band: PerBand; height?: number }) {
+export function BellCurve({ band, height = 190, won = false }: { band: PerBand; height?: number; won?: boolean }) {
   const W = 560, H = height, padB = 40, top = 22;
   const z = band.z;
   const x = (s: number) => ((s + 3.5) / 7) * W;
@@ -75,7 +75,7 @@ export function BellCurve({ band, height = 190 }: { band: PerBand; height?: numb
         <g key={k}>
           <line x1={x(k)} x2={x(k)} y1={yOf(0)} y2={yOf(0) + 5} stroke="var(--ink-3)" />
           <text x={x(k)} y={yOf(0) + 18} fontSize="12" textAnchor="middle" fill="var(--ink-2)" fontWeight="700">{k === 0 ? '평균' : `${k > 0 ? '+' : ''}${k}σ`}</text>
-          {prices.has(k) && <text x={x(k)} y={yOf(0) + 33} fontSize="11" textAnchor="middle" fill="var(--ink-3)">${prices.get(k)!.toFixed(0)}</text>}
+          {prices.has(k) && <text x={x(k)} y={yOf(0) + 33} fontSize="11" textAnchor="middle" fill="var(--ink-3)">{won ? `${Math.round(prices.get(k)!).toLocaleString('ko-KR')}원` : `$${prices.get(k)!.toFixed(0)}`}</text>}
         </g>
       ))}
       {zc != null && (
@@ -91,7 +91,8 @@ export function BellCurve({ band, height = 190 }: { band: PerBand; height?: numb
 }
 
 // ---------- PER 밴드 차트 (주가 vs EPS × 평균±kσ) ----------
-export function PerBandChart({ band }: { band: PerBand }) {
+export function PerBandChart({ band, won = false }: { band: PerBand; won?: boolean }) {
+  const cur = (v: number) => (won ? `${Math.round(v).toLocaleString('ko-KR')}원` : `$${v.toFixed(2)}`);
   const [hover, setHover] = useState<number | null>(null);
   const ref = useRef<SVGSVGElement>(null);
   const s = band.series;
@@ -126,7 +127,7 @@ export function PerBandChart({ band }: { band: PerBand }) {
       {hp && (
         <div style={{ position: 'absolute', top: 8, left: `${Math.min(70, (hover! / s.length) * 100)}%`, background: '#fff', border: '1px solid var(--line)', borderRadius: 10, padding: '8px 12px', fontSize: 13, boxShadow: '0 6px 20px rgba(20,26,35,.1)', pointerEvents: 'none' }}>
           <b>{new Date(hp.t * 1000).toISOString().slice(0, 7)}</b><br />
-          주가 ${hp.price.toFixed(2)} · EPS ${hp.eps.toFixed(2)}<br />
+          주가 {cur(hp.price)} · EPS {cur(hp.eps)}<br />
           PER {hp.per ? `${hp.per.toFixed(1)}배 (${((hp.per - band.mean) / band.sd).toFixed(2)}σ)` : '적자'}
         </div>
       )}

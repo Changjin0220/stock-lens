@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useApi, pct, mult, money, signClass, go, ago, median, isNum } from '../lib';
+import { useApi, pct, mult, amount, signClass, go, ago, median, isNum, useMarket, type Market } from '../lib';
 import { Spark } from '../components/charts';
 import type { Universe, UStock } from '../analysis';
 import { exportNode } from '../export';
 
-export function HeatList({ limit }: { limit?: number }) {
-  const s = useApi<any[]>('/api/sectors');
+export function HeatList({ limit, market = 'US' }: { limit?: number; market?: Market }) {
+  const s = useApi<any[]>(market === 'KR' ? '/api/sectors?m=KR' : '/api/sectors');
   if (s.loading) return <div className="panel">{Array.from({ length: limit ?? 8 }, (_, i) => <div key={i} className="skeleton" style={{ height: 48, marginBottom: 8 }} />)}</div>;
   if (s.error) return <div className="err">섹터 데이터를 불러오지 못했어요: {s.error}</div>;
   const rows = (s.data ?? []).slice(0, limit);
@@ -28,12 +28,13 @@ export function HeatList({ limit }: { limit?: number }) {
 }
 
 export default function Sectors() {
+  const mk = useMarket();
   return (
     <>
       <section>
         <h2 style={{ fontSize: 30, letterSpacing: -1, margin: '0 0 6px', fontWeight: 850 }}>섹터 열기 순위</h2>
-        <p className="lead" style={{ color: 'var(--ink-2)', margin: '0 0 18px' }}>열기 = 뉴스량 35% + 1개월 수익 25% + 3개월 수익 15% + 거래량 급증 25%. 21개 테마를 서로 비교한 순위 점수예요.</p>
-        <HeatList />
+        <p className="lead" style={{ color: 'var(--ink-2)', margin: '0 0 18px' }}>열기 = 뉴스량 35% + 1개월 수익 25% + 3개월 수익 15% + 거래량 급증 25%. {mk === 'KR' ? '한국 14개 테마(테마별 구성 종목 동일가중)' : '미국 21개 테마'}를 서로 비교한 순위 점수예요.</p>
+        <HeatList market={mk} />
       </section>
     </>
   );
@@ -55,8 +56,10 @@ function gemScore(s: UStock, medPer: number | null) {
 }
 
 export function SectorPage({ id }: { id: string }) {
+  const kr = id.startsWith('kr-');
+  const mk: Market = kr ? 'KR' : 'US';
   const d = useApi<any>(`/api/sector/${id}`);
-  const u = useApi<Universe>('/data/universe.json');
+  const u = useApi<Universe>(kr ? '/data/universe-kr.json' : '/data/universe.json');
   const [sort, setSort] = useState<{ k: string; dir: 1 | -1 }>({ k: 'mcap', dir: -1 });
   const rows = useMemo(() => {
     if (!d.data || !u.data) return [];
@@ -84,8 +87,8 @@ export function SectorPage({ id }: { id: string }) {
   const Card = ({ r, tag }: { r: any; tag: string }) => (
     <a href={`#/stock/${r.s}`} className="tile" style={{ gap: 6 }}>
       <span style={{ display: 'flex', justifyContent: 'space-between' }}><span className={`pill ${tag === '알짜' ? 'good' : 'brand'}`}>{tag}</span><span className={`small num ${signClass(r.live?.ret1m)}`}>1개월 {pct(r.live?.ret1m)}</span></span>
-      <b style={{ fontSize: 18 }}>{r.s} <span className="muted small" style={{ fontWeight: 500 }}>{r.us?.name}</span></b>
-      <span className="small num">시총 {money(r.mcap)} · PER {mult(r.us?.m?.per)} · ROE {pct(r.us?.m?.roe, 0, false)}</span>
+      <b style={{ fontSize: 18 }}>{kr ? (r.us?.name ?? r.live?.name ?? r.s) : r.s} <span className="muted small" style={{ fontWeight: 500 }}>{kr ? r.s : r.us?.name}</span></b>
+      <span className="small num">시총 {amount(r.mcap, mk)} · PER {mult(r.us?.m?.per)} · ROE {pct(r.us?.m?.roe, 0, false)}</span>
       <span className="small num muted">PER 밴드 {isNum(r.us?.band?.z) ? `${r.us.band.z.toFixed(2)}σ` : '계산 불가'}{r.gem != null ? ` · 알짜 점수 ${r.gem}` : ''}</span>
       {r.live && <Spark data={r.live.spark} />}
     </a>
@@ -96,7 +99,7 @@ export function SectorPage({ id }: { id: string }) {
         <div>
           <a href="#/sectors" className="muted small no-export">섹터 목록</a>
           <h1 style={{ fontSize: 34, letterSpacing: -1, margin: '4px 0 4px', fontWeight: 850 }}>{t.name}</h1>
-          <span className="muted">비교 ETF {t.etf} · {d.data.etf && <span className={signClass(d.data.etf.ret1m)}>1개월 {pct(d.data.etf.ret1m)} / 3개월 {pct(d.data.etf.ret3m)}</span>}</span>
+          <span className="muted">{kr ? `구성 종목 ${t.tickers.length}개 동일가중` : `비교 ETF ${t.etf}`} · {d.data.etf && <span className={signClass(d.data.etf.ret1m)}>1개월 {pct(d.data.etf.ret1m)} / 3개월 {pct(d.data.etf.ret3m)}</span>}</span>
         </div>
         <div className="actions no-export">
           <button className="btn" onClick={() => exportNode('report', `${t.name}-섹터`, 'png')}>이미지로 저장</button>
@@ -123,8 +126,8 @@ export function SectorPage({ id }: { id: string }) {
               <tr className="avg"><td>업종 중앙값</td><td></td><td>{mult(medPer)}</td><td>{mult(avg((m) => m.pbr))}</td><td>{pct(avg((m) => m.roe), 0, false)}</td><td>{pct(avg((m) => m.opMargin), 0, false)}</td><td>{pct(avg((m) => m.revGrowth), 0)}</td><td></td><td></td><td></td></tr>
               {sorted.map((r) => (
                 <tr key={r.s} className="click" onClick={() => go(`/stock/${r.s}`)}>
-                  <td className="sym">{r.s}<small>{r.us?.name}</small></td>
-                  <td>{money(r.mcap)}</td><td>{mult(r.us?.m?.per)}</td><td>{mult(r.us?.m?.pbr)}</td>
+                  <td className="sym">{kr ? (r.us?.name ?? r.live?.name ?? r.s) : r.s}<small>{kr ? r.s : r.us?.name}</small></td>
+                  <td>{amount(r.mcap, mk)}</td><td>{mult(r.us?.m?.per)}</td><td>{mult(r.us?.m?.pbr)}</td>
                   <td>{pct(r.us?.m?.roe, 0, false)}</td><td>{pct(r.us?.m?.opMargin, 0, false)}</td><td className={signClass(r.us?.m?.revGrowth)}>{pct(r.us?.m?.revGrowth, 0)}</td>
                   <td>{isNum(r.us?.band?.z) ? `${r.us.band.z.toFixed(2)}σ` : '–'}</td>
                   <td className={signClass(r.live?.ret1m)}>{pct(r.live?.ret1m)}</td><td>{r.gem ?? '–'}</td>
@@ -133,7 +136,7 @@ export function SectorPage({ id }: { id: string }) {
             </tbody>
           </table>
         </div>
-        {u.data && <p className="muted small">재무 기준: SEC 공시, 비교 데이터 {new Date(u.data.builtAt).toLocaleDateString('ko-KR')} 갱신</p>}
+        {u.data && <p className="muted small">재무 기준: {kr ? '네이버 증권(지표), DART(PER 밴드용 EPS)' : 'SEC 공시'}, 비교 데이터 {new Date(u.data.builtAt).toLocaleDateString('ko-KR')} 갱신</p>}
       </section>
 
       <section className="section">

@@ -24,6 +24,6 @@ export const MACRO_EVENTS: MacroEvent[] = [
   { date: '2028-01-26', kind: 'FOMC' as const, importance: 3 as const, title: 'FOMC 금리 결정' },
 ].sort((a, b) => a.date.localeCompare(b.date));
 
-export const EVENT_LABEL: Record<MacroEvent['kind'] | 'EARN', string> = {
-  FOMC: 'FOMC', CPI: 'CPI', PCE: 'PCE', NFP: '고용', PPI: 'PPI', GDP: 'GDP', EARN: '실적',
+export const EVENT_LABEL: Record<MacroEvent['kind'] | 'EARN' | 'IPO', string> = {
+  FOMC: 'FOMC', CPI: 'CPI', PCE: 'PCE', NFP: '고용', PPI: 'PPI', GDP: 'GDP', EARN: '실적', IPO: '상장',
 };

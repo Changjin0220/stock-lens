@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "build:data": "tsx scripts/build-universe.ts"
+    "build:data": "tsx scripts/build-universe.ts",
+    "build:kr": "tsx scripts/build-kr.ts"
   },
   "keywords": [],
   "author": "",

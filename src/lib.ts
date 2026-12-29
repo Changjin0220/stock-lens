@@ -93,3 +93,23 @@ export const ago = (iso: string) => {
 };
 export const kDate = (iso: string) => { const d = new Date(iso + (iso.length === 10 ? 'T12:00:00' : '')); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
 export const median = (x: number[]) => { const s = x.filter(isNum).sort((a, b) => a - b); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// ---------- 시장 전환 (미국/한국) ----------
+export type Market = 'US' | 'KR';
+export const useMarket = () => useStored<Market>('sl.mkt', 'US');
+export const setMarket = (m: Market) => write('sl.mkt', m);
+export const isKrCode = (s: string) => /^\d{5}[0-9A-Z]$/.test(s);
+export const marketOf = (s: string): Market => (isKrCode(s) ? 'KR' : 'US');
+
+// 원화 금액: 1조 2,345억 / 3,456억 / 12만
+export function won(v: number | null | undefined) {
+  if (!isNum(v)) return '–';
+  const a = Math.abs(v), s = v < 0 ? '-' : '';
+  if (a >= 1e12) { const jo = Math.floor(a / 1e12), eok = Math.round((a % 1e12) / 1e8); return `${s}${jo.toLocaleString()}조${eok ? ` ${eok.toLocaleString()}억` : ''}`; }
+  if (a >= 1e8) return `${s}${Math.round(a / 1e8).toLocaleString()}억`;
+  if (a >= 1e4) return `${s}${Math.round(a / 1e4).toLocaleString()}만`;
+  return `${s}${Math.round(a).toLocaleString()}`;
+}
+// 시장에 맞는 가격·금액 표시
+export const price = (v: number | null | undefined, m: Market, d = 2) => (!isNum(v) ? '–' : m === 'KR' ? `${Math.round(v).toLocaleString('ko-KR')}원` : `$${num(v, d)}`);
+export const amount = (v: number | null | undefined, m: Market) => (m === 'KR' ? (isNum(v) ? `${won(v)}원` : '–') : money(v));

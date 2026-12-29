@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, go, useHash } from './lib';
+import { api, go, useHash, useMarket, setMarket, type Market } from './lib';
 import Home from './pages/Home';
 import Sectors, { SectorPage } from './pages/Sector';
 import StockPage from './pages/Stock';
 import Watchlist from './pages/Watchlist';
 import CalendarPage from './pages/Calendar';
+import DartPage from './pages/Dart';
+import Discover from './pages/Discover';
 
 function Logo() {
   return (
@@ -15,16 +17,28 @@ function Logo() {
   );
 }
 
+function MarketSwitch() {
+  const m = useMarket();
+  const pick = (x: Market) => { if (x === m) return; setMarket(x); const seg = location.hash.split('/')[1]; if (seg === 'stock' || seg === 'dart' || seg === 'sector') go('/'); };
+  return (
+    <div className="mkt" role="group" aria-label="시장 선택">
+      <button className={m === 'US' ? 'on us' : 'us'} aria-pressed={m === 'US'} onClick={() => pick('US')}><i />미국</button>
+      <button className={m === 'KR' ? 'on kr' : 'kr'} aria-pressed={m === 'KR'} onClick={() => pick('KR')}><i />한국</button>
+    </div>
+  );
+}
+
 function Search() {
+  const mkt = useMarket();
   const [q, setQ] = useState('');
   const [res, setRes] = useState<{ symbol: string; name: string; exchange: string }[]>([]);
   const [sel, setSel] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (q.trim().length < 1) { setRes([]); return; }
-    const t = setTimeout(() => api(`/api/search?q=${encodeURIComponent(q.trim())}`).then(setRes, () => setRes([])), 220);
+    const t = setTimeout(() => api(`/api/search?q=${encodeURIComponent(q.trim())}${mkt === 'KR' ? '&m=KR' : ''}`).then(setRes, () => setRes([])), mkt === 'KR' ? 120 : 220);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, mkt]);
   useEffect(() => {
     const f = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setRes([]); };
     document.addEventListener('click', f);
@@ -35,12 +49,12 @@ function Search() {
     <div className="search" ref={box}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
       <input
-        value={q} placeholder="종목 이름이나 티커 (예: NVDA)" aria-label="종목 검색"
+        value={q} placeholder={mkt === 'KR' ? '종목명이나 코드 (예: 삼성전자, 005930)' : '종목 이름이나 티커 (예: NVDA)'} aria-label="종목 검색"
         onChange={(e) => { setQ(e.target.value); setSel(0); }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') setSel((s) => Math.min(res.length - 1, s + 1));
           if (e.key === 'ArrowUp') setSel((s) => Math.max(0, s - 1));
-          if (e.key === 'Enter') open(res[sel]?.symbol ?? q.trim().toUpperCase());
+          if (e.key === 'Enter' && (res[sel] || q.trim())) open(res[sel]?.symbol ?? q.trim().toUpperCase());
         }}
       />
       {res.length > 0 && (
@@ -57,14 +71,16 @@ function Search() {
 export default function App() {
   const h = useHash();
   const [, seg, arg] = h.split('/');
-  const nav = [['', '시장'], ['sectors', '섹터'], ['watch', '워치리스트'], ['calendar', '캘린더']];
-  const on = seg === 'sector' ? 'sectors' : seg === 'stock' ? '' : seg ?? '';
+  const nav = [['', '시장'], ['sectors', '섹터'], ['discover', '종목 발굴'], ['watch', '워치리스트'], ['calendar', '캘린더']];
+  const on = seg === 'sector' ? 'sectors' : seg === 'stock' || seg === 'dart' ? '' : seg ?? '';
   let page;
   switch (seg) {
     case 'sectors': page = <Sectors />; break;
     case 'sector': page = <SectorPage id={arg} />; break;
     case 'stock': page = <StockPage key={arg} symbol={decodeURIComponent(arg ?? '').toUpperCase()} />; break;
     case 'watch': page = <Watchlist />; break;
+    case 'dart': page = <DartPage key={arg} code={decodeURIComponent(arg ?? '')} />; break;
+    case 'discover': page = <Discover />; break;
     case 'calendar': page = <CalendarPage />; break;
     default: page = <Home />;
   }
@@ -73,7 +89,8 @@ export default function App() {
       <header className="top no-export">
         <div className="top-in">
           <Logo />
-          <nav className="nav">{nav.map(([p, l]) => <a key={p} href={`#/${p}`} className={seg !== 'stock' && on === p ? 'on' : ''}>{l}</a>)}</nav>
+          <MarketSwitch />
+          <nav className="nav">{nav.map(([p, l]) => <a key={p} href={`#/${p}`} className={seg !== 'stock' && seg !== 'dart' && on === p ? 'on' : ''}>{l}</a>)}</nav>
           <Search />
         </div>
       </header>

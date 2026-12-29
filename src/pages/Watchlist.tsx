@@ -1,11 +1,11 @@
-import { useApi, useWatchlist, watch, pct, num, signClass, go, ago } from '../lib';
+import { useApi, useWatchlist, watch, pct, price, marketOf, signClass, go, ago } from '../lib';
 import { Spark } from '../components/charts';
 
 export default function Watchlist() {
   const wl = useWatchlist();
   const syms = wl.map((w) => w.symbol).join(',');
   const q = useApi<any[]>(syms ? `/api/quotes?symbols=${syms}` : null);
-  if (!wl.length) return <div className="panel empty"><b>관심 종목이 비어 있어요</b>종목 화면에서 ☆ 관심 추가를 누르면 여기에 모여요. 위 검색창에서 티커를 찾아보세요.</div>;
+  if (!wl.length) return <div className="panel empty"><b>관심 종목이 비어 있어요</b>종목 화면에서 ☆ 관심 추가를 누르면 여기에 모여요. 위 검색창에서 티커나 종목명을 찾아보세요. 미국·한국 종목이 한 목록에 같이 모여요.</div>;
   return (
     <section>
       <h2 style={{ fontSize: 30, letterSpacing: -1, margin: '0 0 6px', fontWeight: 850 }}>워치리스트</h2>
@@ -18,8 +18,8 @@ export default function Watchlist() {
               const l = q.data?.find((x) => x.symbol === w.symbol);
               return (
                 <tr key={w.symbol} className="click" onClick={() => go(`/stock/${w.symbol}`)}>
-                  <td className="sym">{w.symbol}<small>{w.name}</small></td>
-                  <td className="num">{l ? `$${num(l.price)}` : '…'}</td>
+                  <td className="sym"><span className={marketOf(w.symbol) === 'KR' ? 'txt-kr' : 'txt-us'} style={{ fontSize: 11, fontWeight: 800, marginRight: 6 }}>{marketOf(w.symbol) === 'KR' ? '한국' : '미국'}</span>{marketOf(w.symbol) === 'KR' ? w.name : w.symbol}<small>{marketOf(w.symbol) === 'KR' ? w.symbol : w.name}</small></td>
+                  <td className="num">{l ? price(l.price, marketOf(w.symbol)) : '…'}</td>
                   <td className={`num ${signClass(l?.chg1d)}`}>{pct(l?.chg1d, 2)}</td>
                   <td className={`num ${signClass(l?.ret1m)}`}>{pct(l?.ret1m)}</td>
                   <td className={`num ${signClass(l ? l.price / w.addedPrice - 1 : null)}`}>{l ? pct(l.price / w.addedPrice - 1) : '–'}</td>

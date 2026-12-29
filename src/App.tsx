@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, go, useHash, useMarket, setMarket, type Market } from './lib';
+import { api, go, useHash, useMarket, setMarket, marketOf, type Market } from './lib';
 import Home from './pages/Home';
 import Sectors, { SectorPage } from './pages/Sector';
 import StockPage from './pages/Stock';
@@ -71,6 +71,9 @@ function Search() {
 export default function App() {
   const h = useHash();
   const [, seg, arg] = h.split('/');
+  const cur = useMarket();
+  const want = (seg === 'stock' || seg === 'dart') && arg ? marketOf(decodeURIComponent(arg)) : seg === 'sector' && arg ? (arg.startsWith('kr-') ? 'KR' : 'US') : null;
+  useEffect(() => { if (want && want !== cur) setMarket(want); }, [want, cur]);
   const nav = [['', '시장'], ['sectors', '섹터'], ['discover', '종목 발굴'], ['watch', '워치리스트'], ['calendar', '캘린더']];
   const on = seg === 'sector' ? 'sectors' : seg === 'stock' || seg === 'dart' ? '' : seg ?? '';
   let page;

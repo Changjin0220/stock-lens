@@ -38,7 +38,7 @@ export function useDartReports(code: string, quarters: Q[], enabled = true) {
 }
 
 let epsCache: Promise<Record<string, EpsRaw>> | null = null;
-const loadEpsCache = (): Promise<Record<string, EpsRaw>> => (epsCache ??= fetch("/data/kr-eps.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+const loadEpsCache = (): Promise<Record<string, EpsRaw>> => (epsCache ??= api<Record<string, EpsRaw>>("/data/kr-eps.json").catch(() => ({})));
 
 // PER 밴드: 미리 만든 EPS 캐시가 있으면 바로, 없으면 DART에서 24개 분기를 받아 계산
 export function useKrBand(code: string, monthly: { t: number; c: number }[] | undefined, price: number | undefined, splits: { date: number; ratio: number }[] = []) {

@@ -15,6 +15,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 지난번 data 브랜치의 DART EPS 캐시를 이어서 쓴다 (없으면 main에 든 사본)
+      - name: 이전 데이터 가져오기
+        run: |
+          git fetch --depth=1 origin data && git show FETCH_HEAD:kr-eps.json > public/data/kr-eps.json || echo "data 브랜치 없음, main 사본 사용"
       - run: npm run build:data
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'StockLens/1.0 personal research tool' }}
@@ -22,10 +26,13 @@ jobs:
       - run: npm run build:kr
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
-      - name: 변경 사항 커밋
+      # main이 아니라 data 브랜치에만 올린다 → 넷리파이 재배포가 일어나지 않고, 사이트는 /api/data로 이 파일을 읽는다
+      - name: data 브랜치에 올리기
         run: |
+          mkdir /tmp/out && cp public/data/universe.json public/data/universe-kr.json public/data/kr-eps.json netlify.toml /tmp/out/
+          cd /tmp/out
+          git init -q -b data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/universe.json public/data/universe-kr.json public/data/kr-eps.json
-          git diff --cached --quiet || git commit -m "데이터 갱신 $(date -u +%F)"
-          git push
+          git add . && git commit -qm "데이터 갱신 $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data

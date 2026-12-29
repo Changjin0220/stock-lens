@@ -26,6 +26,7 @@
 - `SEC_USER_AGENT`: SEC가 요구하는 연락처. 예: `StockLens 본인이메일@example.com`
 - `FINNHUB_API_KEY`: 있으면 미국 실적 발표일을 더 정확히, 미국 IPO 일정도 가져옴 (무료 키)
 - `DART_API_KEY`: 한국 공시·재무제표·공시지표보기·PER 밴드에 필요 (opendart.fss.or.kr 무료 인증키). GitHub 저장소 Secrets에도 같은 이름으로 넣으면 매일 한국 EPS 캐시를 갱신
+- `GITHUB_DATA_TOKEN`: 매일 갱신되는 비교 데이터를 저장소 `data` 브랜치에서 읽는 데 씀 (GitHub 세분화 토큰, stock-lens 저장소 Contents 읽기 전용). 없으면 마지막 배포 때의 데이터를 씀
 - `FRED_API_KEY`: 있으면 미국 2년물·10년 실질금리·10년-2년 금리차·하이일드 스프레드 타일 추가
 
 ## 실행
@@ -35,7 +36,7 @@ npm run dev          # http://localhost:5173
 npm run build:data   # 미국 비교 데이터(public/data/universe.json) 다시 만들기
 npm run build:kr     # 한국 비교 데이터(universe-kr.json)와 DART EPS 캐시(kr-eps.json). DART_API_KEY 필요, 처음엔 20~30분
 ```
-GitHub Actions(`.github/workflows/data.yml`)가 평일 한국시간 오전 7:30에 비교 데이터를 갱신해 커밋합니다.
+GitHub Actions(`.github/workflows/data.yml`)가 평일 한국시간 오전 7:30에 비교 데이터를 갱신해 `data` 브랜치에 올립니다. main에 커밋하지 않으니 넷리파이가 다시 배포하지 않고(배포 크레딧 절약), 사이트는 `/api/data/*`로 최신 파일을 읽습니다.
 
 ## 배포 (Netlify)
 1. Netlify → Add new site → Import from Git → `stock-lens` 저장소 선택

@@ -4,7 +4,11 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 const memo = new Map<string, Promise<any>>();
 export function api<T = any>(path: string, fresh = false): Promise<T> {
   if (!fresh && memo.has(path)) return memo.get(path)!;
-  const p = fetch(path).then(async (r) => {
+  // 매일 갱신되는 비교 데이터(/data/*.json)는 먼저 /api/data(저장소 data 브랜치)에서 받고, 안 되면 배포에 들어 있는 사본을 쓴다
+  const get = path.startsWith('/data/')
+    ? fetch('/api' + path).then((r) => (r.ok ? r : fetch(path)), () => fetch(path))
+    : fetch(path);
+  const p = get.then(async (r) => {
     const j = await r.json().catch(() => ({ error: `응답을 읽지 못했어요 (${r.status})` }));
     if (!r.ok || j?.error) throw new Error(j?.error || `요청 실패 (${r.status})`);
     return j as T;

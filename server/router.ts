@@ -43,7 +43,7 @@ export async function route(req: Request): Promise<Response> {
       case 'stock': return json(isKr(p[1] ?? '') ? await krStock(p[1]) : await stock(p[1]), 600);
       case 'quotes': {
         const l = list('symbols');
-        const [a, b] = await Promise.all([quotes(l.filter((s) => !isKr(s))), krQuotes(l.filter(isKr))]);
+        const [a, b] = await Promise.all([quotes(l.filter((s) => !isKr(s))), krQuotes(l.filter(isKr), 60)]);
         return json([...a, ...b], 300);
       }
       case 'news': return json(await news(q('q'), Number(q('days') || 7), 30, q('lang') === 'ko' ? 'ko' : 'en'), 1800);

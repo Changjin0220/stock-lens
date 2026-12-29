@@ -7,10 +7,20 @@ import { analyzeFacts, attractiveness } from '../shared/fundamentals';
 import { quoteSummary } from '../server/market';
 import { annVol, betaCorr, maxDrawdown } from '../shared/indicators';
 import { techFlags } from '../shared/flags';
+import US_INDEX from '../shared/data/us-index.json' with { type: 'json' };
+
+// S&P 500 전체 + 테마 종목 (S&P 500 목록: github.com/datasets/s-and-p-500-companies, GICS 섹터 포함)
+const IDX = US_INDEX as unknown as Record<string, [string, string, string]>;
+const GICS_KO: Record<string, string> = {
+  'Information Technology': '정보기술', 'Health Care': '헬스케어', Financials: '금융', 'Consumer Discretionary': '경기소비재',
+  'Communication Services': '커뮤니케이션', Industrials: '산업재', 'Consumer Staples': '필수소비재', Energy: '에너지',
+  Utilities: '유틸리티', 'Real Estate': '부동산', Materials: '소재',
+};
+const LIST = [...new Set([...ALL_TICKERS, ...Object.keys(IDX)])];
 
 const spy = await chart('SPY', '2y', '1d');
 let done = 0;
-const rows = await pool(ALL_TICKERS, 4, async (sym) => {
+const rows = await pool(LIST, 5, async (sym) => {
   const [daily, monthly, facts, subs] = await Promise.all([
     chart(sym, '2y', '1d'),
     chart(sym, '10y', '1mo').catch(() => null),
@@ -22,10 +32,11 @@ const rows = await pool(ALL_TICKERS, 4, async (sym) => {
   const cl = daily.bars.map((b) => b.c);
   const bc = betaCorr(daily.bars, spy.bars);
   done++;
-  if (done % 20 === 0) console.log(`${done}/${ALL_TICKERS.length}`);
+  if (done % 20 === 0) console.log(`${done}/${LIST.length}`);
   return {
     symbol: sym, name: subs?.name ?? daily.name, sic: subs?.sic ?? null, sicDesc: subs?.sicDesc ?? null,
     themes: THEMES.filter((t) => t.tickers.includes(sym)).map((t) => t.id),
+    sector: IDX[sym] ? GICS_KO[IDX[sym][1]] ?? IDX[sym][1] : null, industry: IDX[sym]?.[2] ?? subs?.sicDesc ?? null, sp500: !!IDX[sym],
     price: q.price, chg1d: q.chg1d, ret1m: q.ret1m, ret3m: q.ret3m, ret6m: q.ret6m, mom12_1: q.mom12_1, fromHigh: q.fromHigh, above200: q.above200,
     vol60: annVol(cl, 60), beta: bc.beta, mdd1y: maxDrawdown(cl.slice(-252)),
     m: f?.metrics ?? null,
@@ -37,4 +48,4 @@ const rows = await pool(ALL_TICKERS, 4, async (sym) => {
 const stocks = Object.fromEntries(rows.filter(Boolean).map((r) => [r!.symbol, r]));
 mkdirSync('public/data', { recursive: true });
 writeFileSync('public/data/universe.json', JSON.stringify({ builtAt: new Date().toISOString(), stocks }));
-console.log(`완료: ${Object.keys(stocks).length}/${ALL_TICKERS.length}개`, ALL_TICKERS.filter((s) => !stocks[s]).join(','));
+console.log(`완료: ${Object.keys(stocks).length}/${LIST.length}개`, LIST.filter((s) => !stocks[s]).join(','));

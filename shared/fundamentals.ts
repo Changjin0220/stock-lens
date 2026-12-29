@@ -115,6 +115,7 @@ const T = {
   cash: ['CashAndCashEquivalentsAtCarryingValue', 'CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents', 'CashAndCashEquivalents'],
   ltDebt: ['LongTermDebtNoncurrent', 'LongTermDebt', 'LongTermBorrowings'],
   stDebt: ['LongTermDebtCurrent', 'ShortTermBorrowings', 'DebtCurrent'],
+  interest: ['InterestExpense', 'InterestExpenseNonoperating', 'InterestExpenseDebt', 'InterestPaidNet'],
 };
 
 function sharesOutstanding(facts: Facts, splits: Split[]): number | null {
@@ -157,6 +158,11 @@ export type Metrics = {
   shareholderYield: number | null; // (배당 + 자사주매입) ÷ 시총 = 주주환원율
   revenueTTM: number | null;
   netIncomeTTM: number | null;
+  opGrowth?: number | null; // 영업이익 성장률 (1년)
+  fcfMargin?: number | null; // 잉여현금흐름 ÷ 매출
+  netCash?: number | null; // (현금 − 차입금) ÷ 시가총액
+  interestCoverage?: number | null; // 영업이익 ÷ 이자비용
+  fwdPer?: number | null; // 추정 PER (컨센서스)
 };
 
 export type PerPoint = { t: number; price: number; eps: number; per: number | null };
@@ -182,14 +188,14 @@ export function analyzeFacts(facts: Facts, price: number, monthly: { t: number; 
     const u = units(facts, T[k], ['USD']);
     return u ? latestInstant(u.rows, before) : null;
   };
-  const epsQ = get('eps', true), revQ = get('revenue'), niQ = get('netIncome'), opQ = get('opIncome'), gpQ = get('grossProfit');
+  const epsQ = get('eps', true), revQ = get('revenue'), niQ = get('netIncome'), opQ = get('opIncome'), gpQ = get('grossProfit'), intQ = get('interest');
   const ocfQ = cashflowQuarterly(facts, T.ocf), capQ = cashflowQuarterly(facts, T.capex);
   const divQ = cashflowQuarterly(facts, T.dividends), bbQ = cashflowQuarterly(facts, T.buyback), daQ = cashflowQuarterly(facts, T.da);
 
   const lastTTM = (qs: Quarter[], back = 0) => (qs.length - 1 - back >= 3 ? ttmAt(qs, qs.length - 1 - back) : null);
   const eps = lastTTM(epsQ), epsPrev = lastTTM(epsQ, 4);
   const rev = lastTTM(revQ), revPrev = lastTTM(revQ, 4);
-  const ni = lastTTM(niQ), op = lastTTM(opQ), gp = lastTTM(gpQ);
+  const ni = lastTTM(niQ), op = lastTTM(opQ), gp = lastTTM(gpQ), opPrev = lastTTM(opQ, 4), intr = lastTTM(intQ);
   const ocf = lastTTMgeneric(ocfQ), cap = lastTTMgeneric(capQ), div = lastTTMgeneric(divQ), bb = lastTTMgeneric(bbQ), da = lastTTMgeneric(daQ);
 
   const eq = inst('equity');
@@ -233,6 +239,11 @@ export function analyzeFacts(facts: Facts, price: number, monthly: { t: number; 
     shareholderYield: mcap && (div != null || bb != null) ? ((div ?? 0) + (bb ?? 0)) / mcap : null,
     revenueTTM: rev,
     netIncomeTTM: ni,
+    opGrowth: op != null && opPrev && opPrev > 0 ? op / opPrev - 1 : null,
+    fcfMargin: ocf != null && rev ? (ocf - (cap ?? 0)) / rev : null,
+    netCash: mcap && cash ? (cash.val - debt) / mcap : null,
+    interestCoverage: op != null && intr && intr > 0 ? op / intr : null,
+    fwdPer: null,
   };
 
   const band = perBand(epsQ, monthly, price, eps);

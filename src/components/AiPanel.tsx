@@ -3,10 +3,11 @@ import { bridgeUrl, saveAiNote, useAiNotes } from '../lib';
 
 type Status = 'checking' | 'on' | 'off';
 
-export default function AiPanel({ symbol, prompt }: { symbol: string; prompt: string }) {
+export default function AiPanel({ symbol, prompt, both = false }: { symbol: string; prompt: string; both?: boolean }) {
   const [status, setStatus] = useState<Status>('checking');
   const [engines, setEngines] = useState<string[]>([]);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [running, setRunning] = useState<string[]>([]);
+  const busy = running.length ? running[0] : null;
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const notes = useAiNotes(symbol);
@@ -21,7 +22,7 @@ export default function AiPanel({ symbol, prompt }: { symbol: string; prompt: st
   useEffect(check, []);
 
   const ask = async (engine: string) => {
-    setBusy(engine); setErr(null);
+    setRunning((r) => [...r, engine]); setErr(null);
     try {
       const r = await fetch(`${bridgeUrl()}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine, prompt }) });
       const j = await r.json();
@@ -29,7 +30,7 @@ export default function AiPanel({ symbol, prompt }: { symbol: string; prompt: st
       saveAiNote(symbol, { engine, text: j.text, at: new Date().toISOString() });
     } catch (e) {
       setErr(`${engine} 응답을 받지 못했어요: ${(e as Error).message}`);
-    } finally { setBusy(null); }
+    } finally { setRunning((r) => r.filter((x) => x !== engine)); }
   };
   const copy = async () => { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 1800); };
   const label: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
@@ -42,9 +43,10 @@ export default function AiPanel({ symbol, prompt }: { symbol: string; prompt: st
           <span className={`pill ${status === 'on' ? 'good' : status === 'off' ? '' : 'warn'}`}>{status === 'on' ? 'PC 연결됨' : status === 'off' ? 'PC 연결 안 됨' : '확인 중'}</span>
         </div>
         <div className="actions no-export">
+          {both && <button className="btn primary" disabled={status !== 'on' || engines.length < 2 || !!busy} onClick={async () => { await Promise.all(['claude', 'codex'].map((e) => ask(e))); }}>{busy ? '분석 중…' : 'Claude·Codex 둘 다 묻기'}</button>}
           {['claude', 'codex'].map((e) => (
-            <button key={e} className={`btn ${e === 'claude' ? 'primary' : 'dark'}`} disabled={status !== 'on' || !engines.includes(e) || !!busy} onClick={() => ask(e)}>
-              {busy === e ? `${label[e]}가 분석 중…` : `${label[e]}에게 묻기`}
+            <button key={e} className={`btn ${both ? '' : e === 'claude' ? 'primary' : 'dark'}`} disabled={status !== 'on' || !engines.includes(e) || !!busy} onClick={() => ask(e)}>
+              {running.includes(e) ? `${label[e]}가 분석 중…` : `${label[e]}에게 묻기`}
             </button>
           ))}
           <button className="btn" onClick={copy}>{copied ? '복사했어요' : '요청문 복사'}</button>

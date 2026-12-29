@@ -28,7 +28,7 @@ export type StockData = {
 };
 export type Universe = { builtAt: string; stocks: Record<string, UStock> };
 export type UStock = {
-  symbol: string; name: string; sic: string | null; sicDesc: string | null; themes: string[]; price: number; chg1d: number | null;
+  symbol: string; name: string; sic: string | null; sicDesc: string | null; themes: string[]; sector?: string | null; industry?: string | null; price: number; chg1d: number | null;
   ret1m: number | null; ret3m: number | null; ret6m: number | null; mom12_1: number | null; fromHigh: number | null; above200: boolean | null;
   vol60: number | null; beta: number | null; mdd1y: number | null; m: Metrics | null; band: { mean: number | null; sd: number | null; z: number | null; years: number } | null; attract: number | null;
 };
@@ -135,25 +135,47 @@ export type Risk = ReturnType<typeof risk>;
 // 동종업계: 같은 테마 → 없으면 같은 SEC 업종 코드 앞 3자리
 export function peers(sym: string, sic: string | null | undefined, uni: Universe | null, fallback?: { list: UStock[]; basis: string }) {
   if (!uni) return fallback ?? { list: [] as UStock[], basis: '' };
+  const all = Object.values(uni.stocks);
+  const me = uni.stocks[sym];
   const themes = [...THEMES, ...KR_THEMES].filter((t) => t.tickers.includes(sym));
-  let list: UStock[] = [];
-  let basis = '';
+  const pick = (list: UStock[], basis: string) => ({ list: list.filter((s) => s.symbol !== sym), basis });
   if (themes.length) {
     const set = new Set(themes.flatMap((t) => t.tickers));
-    list = [...set].map((s) => uni.stocks[s]).filter(Boolean);
-    basis = themes.map((t) => t.name).join(', ');
-  } else if (sic) {
-    list = Object.values(uni.stocks).filter((s) => s.sic && s.sic.slice(0, 3) === sic.slice(0, 3));
-    if (list.length < 4) list = Object.values(uni.stocks).filter((s) => s.sic && s.sic.slice(0, 2) === sic.slice(0, 2));
-    basis = `SEC 업종코드 ${sic.slice(0, 3)} 계열`;
+    const list = [...set].map((s) => uni.stocks[s]).filter(Boolean);
+    if (list.length > 4) return pick(list, themes.map((t) => t.name).join(', '));
   }
-  if (list.filter((s) => s.symbol !== sym).length < 3 && fallback?.list.length) return fallback;
-  return { list: list.filter((s) => s.symbol !== sym), basis };
+  if (me?.industry) { const l = all.filter((s) => s.industry === me.industry); if (l.length > 4) return pick(l, `업종: ${me.industry}`); }
+  if (me?.sector) { const l = all.filter((s) => s.sector === me.sector); if (l.length > 4) return pick(l, `섹터: ${me.sector}`); }
+  if (sic) {
+    let list = all.filter((s) => s.sic && s.sic.slice(0, 3) === sic.slice(0, 3));
+    if (list.length < 4) list = all.filter((s) => s.sic && s.sic.slice(0, 2) === sic.slice(0, 2));
+    if (list.filter((s) => s.symbol !== sym).length >= 3 || !fallback?.list.length) return pick(list, `SEC 업종코드 ${sic.slice(0, 3)} 계열`);
+  }
+  if (fallback?.list.length) return fallback;
+  return pick([], '');
+}
+
+// 같은 섹터 시가총액 상위 10개사 (대장주 묶음). 미국은 GICS 세부업종이 6개사 이상이면 세부업종, 아니면 섹터. 한국은 네이버 업종.
+export function leaders(sym: string, uni: Universe | null, peerList: UStock[], n = 10) {
+  const me = uni?.stocks[sym];
+  const all = uni ? Object.values(uni.stocks) : [];
+  let pool = peerList, basis = '비교 대상';
+  if (me?.industry && all.filter((s) => s.industry === me.industry).length >= 6) { pool = all.filter((s) => s.industry === me.industry); basis = me.industry; }
+  else if (me?.sector) { pool = all.filter((s) => s.sector === me.sector); basis = me.sector; }
+  const list = pool.filter((s) => s.symbol !== sym && isNum(s.m?.marketCap)).sort((a, b) => b.m!.marketCap! - a.m!.marketCap!).slice(0, n);
+  return { list, basis };
+}
+export function plainMean(list: UStock[], key: keyof Metrics) {
+  // 5개사 이상이면 가장 높은 값과 낮은 값 하나씩 빼고 평균 (일회성 이익·자본잠식 같은 극단값 때문)
+  let v = list.map((s) => s.m?.[key] as number | null).filter((x): x is number => isNum(x)).sort((a, b) => a - b);
+  if (v.length >= 5) v = v.slice(1, -1);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 }
 
 export const METRIC_ROWS: { key: keyof Metrics; label: string; fmt: 'x' | '%'; better: 'low' | 'high'; hint: string }[] = [
   { key: 'per', label: 'PER (최근 4분기)', fmt: 'x', better: 'low', hint: '주가 ÷ 주당순이익. 이익 대비 몇 배에 거래되나' },
   { key: 'perAnnualized', label: 'PER (최근 분기×4)', fmt: 'x', better: 'low', hint: '고성장주는 다음 분기 연환산 EPS로 본다 (주식의 코드 6강)' },
+  { key: 'fwdPer', label: '추정 PER', fmt: 'x', better: 'low', hint: '증권사 예상 이익 기준 PER (한국은 네이버 컨센서스). 미래 이익으로 본 가격' },
   { key: 'pbr', label: 'PBR', fmt: 'x', better: 'low', hint: '시가총액 ÷ 자기자본' },
   { key: 'psr', label: 'PSR', fmt: 'x', better: 'low', hint: '시가총액 ÷ 매출. 적자 기업 비교에 유용' },
   { key: 'evEbitda', label: 'EV/EBITDA', fmt: 'x', better: 'low', hint: '부채까지 포함한 기업가치 ÷ 현금성 이익' },
@@ -164,11 +186,15 @@ export const METRIC_ROWS: { key: keyof Metrics; label: string; fmt: 'x' | '%'; b
   { key: 'opMargin', label: '영업이익률', fmt: '%', better: 'high', hint: '본업에서 남기는 비율' },
   { key: 'netMargin', label: '순이익률', fmt: '%', better: 'high', hint: '' },
   { key: 'revGrowth', label: '매출 성장률 (1년)', fmt: '%', better: 'high', hint: '최근 4분기 합 vs 1년 전' },
+  { key: 'opGrowth', label: '영업이익 성장률', fmt: '%', better: 'high', hint: '본업 이익이 1년 전보다 얼마나 늘었나 (한국은 최근 분기 전년 대비)' },
   { key: 'epsGrowth', label: 'EPS 성장률 (1년)', fmt: '%', better: 'high', hint: '' },
   { key: 'fcfYield', label: 'FCF 수익률', fmt: '%', better: 'high', hint: '잉여현금흐름 ÷ 시가총액' },
+  { key: 'fcfMargin', label: 'FCF 마진', fmt: '%', better: 'high', hint: '매출 중 실제 현금으로 남는 비율. 이익의 질' },
   { key: 'shareholderYield', label: '주주환원율', fmt: '%', better: 'high', hint: '(배당 + 자사주 매입) ÷ 시가총액. 고금리기 안전마진 (주식의 코드 2강)' },
   { key: 'divYield', label: '배당수익률', fmt: '%', better: 'high', hint: '' },
   { key: 'debtToEquity', label: '부채비율', fmt: 'x', better: 'low', hint: '총부채 ÷ 자기자본 (금융사는 원래 높음)' },
+  { key: 'netCash', label: '순현금 비율', fmt: '%', better: 'high', hint: '(현금 − 차입금) ÷ 시가총액. +면 빚보다 현금이 많음' },
+  { key: 'interestCoverage', label: '이자보상배율', fmt: 'x', better: 'high', hint: '영업이익 ÷ 이자비용. 1 미만이면 번 돈으로 이자도 못 냄' },
   { key: 'currentRatio', label: '유동비율', fmt: 'x', better: 'high', hint: '1년 안 갚을 빚 대비 현금화 가능한 자산' },
 ];
 
@@ -266,4 +292,24 @@ export function aiPrompt(d: StockData, t: Tech, r: Risk, sc: ReturnType<typeof s
   lines.push(`[이 도구의 종합 점수] ${sc.total}점 ${sc.grade}등급: ` + sc.list.map((s) => `${s.label} ${s.score ?? '–'}`).join(', '));
   lines.push('\n참고 원칙: 주가 = EPS × PER. 과거 PER 평균 -1σ 아래는 매수 우위, +2σ 위는 과열. 매수 타이밍은 공포탐욕 30 이하와 VIX 저항 도달이 겹칠 때. 차트 점수는 과거 백테스트에서 수익 기여가 확인되지 않았으니 보조 근거로만 쓰세요.');
   return lines.join('\n');
+}
+
+// ---------- 시장 전체 AI 의견 요청문 ----------
+export function marketPrompt(mk: 'US' | 'KR', macro: any, sectors: any[] | null, events: { date: string; label: string; title: string }[]) {
+  const kr = mk === 'KR';
+  const L: string[] = [];
+  const v = (t: any) => (t.unit === '%' ? `${t.value.toFixed(2)}%` : t.value >= 1000 ? Math.round(t.value).toLocaleString() : t.value.toFixed(t.value < 0.1 ? 4 : 2));
+  const c = (t: any, x: number | null) => (x == null ? '없음' : t.unit === '%' ? `${x > 0 ? '+' : ''}${Math.round(x * 100)}bp` : `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
+  L.push(`당신은 ${kr ? '한국' : '미국'} 주식시장 매크로 전략가입니다. 아래 데이터만 근거로, 지금 ${kr ? '한국' : '미국'} 주식을 "공격적으로 볼 때"인지 "조심할 때"인지 한국어로 판단해 주세요.`);
+  L.push('형식: 1) 한 줄 결론 (공격 / 중립 / 조심 중 하나와 주식 비중 제안 %) 2) 근거가 되는 지표 3~5개 (금리·달러·신용·변동성·시장 폭·수급) 3) 유리한 섹터와 피할 섹터 4) 판단을 바꿀 신호 (무엇이 어떻게 되면 반대로 볼지) 5) 다가오는 일정 중 주의할 것. 데이터에 없는 사실은 지어내지 말고 "데이터 없음"이라고 쓰세요. 개인 투자자가 읽기 쉬운 문장으로.');
+  L.push(`\n[장세 판정 (규칙 기반)] ${macro.regime.label} (점수 ${macro.regime.score})`);
+  for (const r of macro.regime.reasons) L.push(`- ${r.sign > 0 ? '+' : r.sign < 0 ? '−' : '·'} ${r.text}`);
+  L.push(`[공포·탐욕 근사치] ${macro.fearGreed.score} (${macro.fearGreed.label}) — 구성: ${macro.fearGreed.comps.map((x: any) => `${x.name} ${Math.round(x.score)}`).join(', ')}`);
+  L.push(`[매수 타이밍 체크 (주식의 코드 7강)] 공포탐욕 30 이하: ${macro.buyTiming.fearOk ? '충족' : '아님'}, VIX 1년 범위 상단: ${macro.buyTiming.vixOk ? '충족' : '아님'}`);
+  L.push('[지표] 이름: 현재값 (오늘 / 1개월)');
+  for (const t of macro.tiles) L.push(`- ${t.name}: ${v(t)} (${c(t, t.chg1d)} / ${c(t, t.chg1m)}) — ${t.hint}`);
+  if (macro.investorToday) L.push(`[코스피 오늘 투자자별 순매수, 억원] 외국인 ${macro.investorToday.foreign}, 기관 ${macro.investorToday.institution}, 개인 ${macro.investorToday.individual}`);
+  if (sectors?.length) L.push(`[섹터 열기 순위 (뉴스량·1/3개월 수익·거래량)] ` + sectors.slice(0, 10).map((s: any, i: number) => `${i + 1}.${s.name} ${s.heat}점(1개월 ${s.etfQuote?.ret1m != null ? (s.etfQuote.ret1m * 100).toFixed(1) + '%' : '–'})`).join(', '));
+  if (events.length) L.push(`[다가오는 일정] ` + events.map((e) => `${e.date} ${e.label} ${e.title}`).join(' / '));
+  return L.join('\n');
 }

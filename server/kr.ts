@@ -127,6 +127,8 @@ export async function krMetrics(code: string, price?: number): Promise<{ metrics
     fcfYield: null, divYield: i.dividendYieldRatio != null ? i.dividendYieldRatio / 100 : null,
     shareholderYield: i.dividendYieldRatio != null ? i.dividendYieldRatio / 100 : null,
     revenueTTM: revTTM, netIncomeTTM: niTTM,
+    opGrowth: yoy('영업이익'), fcfMargin: null, netCash: null, interestCoverage: null,
+    fwdPer: i.cnsPer != null && i.cnsPer > 0 ? i.cnsPer : null,
   };
   return { metrics: m, consensus: ig.consensus, naver: i, peers: ig.peers, annual: an, quarter: qt };
 }

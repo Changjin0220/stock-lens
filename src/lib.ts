@@ -117,3 +117,11 @@ export function won(v: number | null | undefined) {
 // 시장에 맞는 가격·금액 표시
 export const price = (v: number | null | undefined, m: Market, d = 2) => (!isNum(v) ? '–' : m === 'KR' ? `${Math.round(v).toLocaleString('ko-KR')}원` : `$${num(v, d)}`);
 export const amount = (v: number | null | undefined, m: Market) => (m === 'KR' ? (isNum(v) ? `${won(v)}원` : '–') : money(v));
+
+// 발굴 기록: 발굴 화면에서 찾은 후보를 날짜·가격과 함께 저장하고, 나중에 지수 대비 수익을 본다 (이 기기에만 저장)
+export type PickLog = { id: string; at: string; market: Market; rule: string; bench: { symbol: string; price: number | null }; picks: { symbol: string; name: string; price: number }[] };
+export const usePickLogs = () => useStored<PickLog[]>('sl.picks', []);
+export const pickLogs = {
+  add(l: PickLog) { write('sl.picks', [l, ...read<PickLog[]>('sl.picks', [])].slice(0, 60)); },
+  remove(id: string) { write('sl.picks', read<PickLog[]>('sl.picks', []).filter((x) => x.id !== id)); },
+};

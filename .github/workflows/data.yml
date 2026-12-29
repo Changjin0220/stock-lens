@@ -18,7 +18,11 @@ jobs:
       # 지난번 data 브랜치의 DART EPS 캐시를 이어서 쓴다 (없으면 main에 든 사본)
       - name: 이전 데이터 가져오기
         run: |
-          git fetch --depth=1 origin data && git show FETCH_HEAD:kr-eps.json > public/data/kr-eps.json || echo "data 브랜치 없음, main 사본 사용"
+          if git fetch --depth=1 origin data; then
+            git show FETCH_HEAD:kr-eps.json > /tmp/prev-eps.json
+            # main 사본과 data 브랜치 사본을 합친다 (종목·분기 단위로, 없는 것만 채움)
+            node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("public/data/kr-eps.json"));const b=JSON.parse(fs.readFileSync("/tmp/prev-eps.json"));for(const k in b)a[k]={...b[k],...(a[k]||{})};fs.writeFileSync("public/data/kr-eps.json",JSON.stringify(a))'
+          else echo "data 브랜치 없음, main 사본 사용"; fi
       - run: npm run build:data
         env:
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || 'StockLens/1.0 personal research tool' }}

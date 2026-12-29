@@ -14,6 +14,8 @@
   - `/api/dart/:code/:year/:q` 분기 하나씩. DART가 한 건에 5~10초라 서버에서 묶지 않고 화면이 나눠 요청한다 (넷리파이 함수 10초 제한)
   - 시장 전환은 localStorage `sl.mkt`. 종목코드 6자리면 자동으로 한국 화면
 
+- 2026-12-30 보완: 종목 범위 확대(`shared/data/us-index.json` S&P 500·GICS, 한국은 빌드 때 네이버 시총 순위 + `shared/data/kr-industry.json` 업종명), `leaders()`(섹터 시총 상위 10사 평균), 새 지표(fwdPer·opGrowth·fcfMargin·netCash·interestCoverage), `src/glossary.ts` 용어 사전, 발굴 추천 조합·발굴 기록(localStorage `sl.picks`), 시장 AI 의견(`marketPrompt`)
+
 ## 실행
 `npm install` → `npm run dev` (http://localhost:5173). 타입 검사 `npx tsc --noEmit`.
 

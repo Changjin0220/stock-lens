@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApi, pct, num, mult, money, signClass, ago, kDate, isNum, watch, useWatchlist, price as fmtPrice, amount, marketOf, won } from '../lib';
-import { technicals, chartSignals, comboC, risk as riskOf, peers, peerStats, scores, aiPrompt, METRIC_ROWS, setCurrency, type StockData, type Universe, type UStock } from '../analysis';
+import { technicals, chartSignals, comboC, risk as riskOf, peers, peerStats, leaders, plainMean, scores, aiPrompt, METRIC_ROWS, setCurrency, type StockData, type Universe, type UStock } from '../analysis';
 import { useKrBand } from '../kr';
 import { attractiveness } from '../../shared/fundamentals';
 import { BellCurve, PerBandChart, PriceChart, ScoreBars, OVERLAYS, PANES, type OverlayId, type PaneId } from '../components/charts';
@@ -31,6 +31,7 @@ export default function StockPage({ symbol }: { symbol: string }) {
   const rk = useMemo(() => (d && d.bars.length > 60 ? riskOf(d.bars, d.spyBars) : null), [d]);
   const krPeers = useMemo(() => (d?.kr?.peers?.length ? { list: d.kr.peers.map((p: any) => ({ symbol: p.symbol, name: p.name, m: p.m, themes: [] }) as unknown as UStock), basis: '네이버 업종 비교 종목' } : undefined), [d]);
   const pr = useMemo(() => peers(symbol, d?.sec?.sic, u.data, krPeers), [symbol, d, u.data, krPeers]);
+  const top = useMemo(() => leaders(symbol, u.data, pr.list), [symbol, u.data, pr]);
   const krFlow = useMemo(() => {
     const inv = d?.kr?.investor as { date: string; foreign: number; organ: number; individual: number; close: number; foreignRatio: number | null }[] | undefined;
     if (!inv?.length || !d) return null;
@@ -152,25 +153,29 @@ export default function StockPage({ symbol }: { symbol: string }) {
 
       <section className="section" id="peer">
         <h2>기본 지표와 동종업계 비교</h2>
-        <p className="lead">비교 대상: {pr.basis || '없음'} ({pr.list.length}개사). 중앙값은 극단값에 덜 흔들려서 기준으로 써요.</p>
+        <p className="lead">업종 비교: {pr.basis || '없음'} ({pr.list.length}개사). 상위 평균: {top.basis} 시가총액 상위 {top.list.length}개사{top.list.length ? ` (${top.list.slice(0, 5).map((s) => kr ? s.name : s.symbol).join(', ')}${top.list.length > 5 ? ' 등' : ''})` : ''}. 판단은 상위 평균과 비교해요.</p>
         <div className="panel scroll-x" style={{ padding: '8px 12px' }}>
           <table className="t">
-            <thead><tr><th>지표</th><th>{kr ? d.name : d.symbol}</th><th>업종 중앙값</th><th>업종 평균*</th><th>판단</th><th style={{ textAlign: 'left' }}>뜻</th></tr></thead>
+            <thead><tr><th>지표</th><th>{kr ? d.name : d.symbol}</th><th>섹터 상위 {top.list.length} 평균</th><th>업종 중앙값</th><th>업종 평균*</th><th>판단</th><th style={{ textAlign: 'left' }}>뜻</th></tr></thead>
             <tbody>
               {METRIC_ROWS.map((r) => {
                 const v = m?.[r.key] as number | null | undefined;
                 const st = peerStats(pr.list, r.key);
+                const tm = plainMean(top.list, r.key);
+                const ref = isNum(tm) ? tm : st.median;
+                if (!isNum(v) && !isNum(tm) && !isNum(st.median)) return null; // 이 시장에서 못 구하는 지표는 숨김
+                const who = isNum(tm) ? '상위사' : '업종';
                 const f = (x: number | null | undefined) => (r.fmt === '%' ? pct(x, 1, false) : mult(x, 1));
                 let verdict: { t: string; c: string } = { t: '–', c: '' };
-                if (isNum(v) && isNum(st.median)) {
-                  const better = r.better === 'low' ? v < st.median : v > st.median;
-                  verdict = r.better === 'low' ? { t: better ? '업종보다 쌈' : '업종보다 비쌈', c: better ? 'pill good' : 'pill warn' } : { t: better ? '업종보다 좋음' : '업종보다 낮음', c: better ? 'pill good' : 'pill warn' };
+                if (isNum(v) && isNum(ref)) {
+                  const better = r.better === 'low' ? v < ref : v > ref;
+                  verdict = r.better === 'low' ? { t: better ? `${who}보다 쌈` : `${who}보다 비쌈`, c: better ? 'pill good' : 'pill warn' } : { t: better ? `${who}보다 좋음` : `${who}보다 낮음`, c: better ? 'pill good' : 'pill warn' };
                 }
-                return <tr key={r.key}><td><b>{r.label}</b></td><td className="num"><b>{f(v)}</b></td><td className="num">{f(st.median)}</td><td className="num muted">{f(st.mean)}</td><td>{verdict.c ? <span className={verdict.c}>{verdict.t}</span> : '–'}</td><td className="muted small" style={{ textAlign: 'left', whiteSpace: 'normal', minWidth: 220 }}>{r.hint}</td></tr>;
+                return <tr key={r.key}><td><b>{r.label}</b></td><td className="num"><b>{f(v)}</b></td><td className="num"><b>{f(tm)}</b></td><td className="num">{f(st.median)}</td><td className="num muted">{f(st.mean)}</td><td>{verdict.c ? <span className={verdict.c}>{verdict.t}</span> : '–'}</td><td className="muted small" style={{ textAlign: 'left', whiteSpace: 'normal', minWidth: 220 }}>{r.hint}</td></tr>;
               })}
             </tbody>
           </table>
-          <p className="muted small" style={{ margin: '10px 2px 4px' }}>* 평균은 위아래 10%를 뺀 절사평균. 재무 기준일 {m?.asOf ?? '–'} ({kr ? '네이버 증권, 유동비율 자리는 당좌비율' : 'SEC 공시'}) · 시가총액 {amount(m?.marketCap, mk)} · 매출(4분기) {amount(m?.revenueTTM, mk)} · 순이익(4분기) {amount(m?.netIncomeTTM, mk)}</p>
+          <p className="muted small" style={{ margin: '10px 2px 4px' }}>* 업종 평균은 위아래 10%를 뺀 절사평균, 상위 평균은 최고·최저 하나씩 뺀 평균. 재무 기준일 {m?.asOf ?? '–'} ({kr ? '네이버 증권, 유동비율 자리는 당좌비율' : 'SEC 공시'}) · 시가총액 {amount(m?.marketCap, mk)} · 매출(4분기) {amount(m?.revenueTTM, mk)} · 순이익(4분기) {amount(m?.netIncomeTTM, mk)}</p>
         </div>
       </section>
 

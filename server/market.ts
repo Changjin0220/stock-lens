@@ -34,7 +34,7 @@ export function quoteSummary(c: Chart) {
 }
 
 export async function quotes(symbols: string[]) {
-  const res = await pool(symbols.slice(0, 40), 6, (s) => chart(s, '2y', '1d').then(quoteSummary));
+  const res = await pool(symbols.slice(0, 60), 8, (s) => chart(s, '2y', '1d').then(quoteSummary));
   return res.filter(Boolean);
 }
 

@@ -1,5 +1,7 @@
 import { useApi, pct, num, signClass, kDate, isNum, useMarket, type Market } from '../lib';
 import { FearGauge, Spark } from '../components/charts';
+import AiPanel from '../components/AiPanel';
+import { marketPrompt } from '../analysis';
 import { HeatList } from './Sector';
 import { MACRO_EVENTS, EVENT_LABEL } from '../../shared/calendar';
 import { KR_EVENTS, KR_EVENT_LABEL } from '../../shared/calendar-kr';
@@ -43,6 +45,8 @@ export default function Home() {
     ? KR_EVENTS.filter((e) => e.date >= today && e.kind !== 'KFILE').slice(0, 6).map((e) => ({ ...e, label: KR_EVENT_LABEL[e.kind], tz: '한국시간' }))
     : MACRO_EVENTS.filter((e) => e.date >= today).slice(0, 6).map((e) => ({ ...e, label: EVENT_LABEL[e.kind], tz: '미국 동부시간' }));
   const d = m.data;
+  const sec = useApi<any[]>(kr ? '/api/sectors?m=KR' : '/api/sectors');
+  const prompt = d ? marketPrompt(mk, d, sec.data, soon.map((e) => ({ date: e.date, label: e.label, title: e.title }))) : '';
   return (
     <>
       <section className="regime">
@@ -105,6 +109,12 @@ export default function Home() {
             </div>
           </details>
         )}
+      </section>
+
+      <section className="section" id="ai-market">
+        <h2>AI 종합 의견: 공격할 때인가, 조심할 때인가</h2>
+        <p className="lead">위 장세 판정, 공포·탐욕, 지표 {d?.tiles?.length ?? ''}개, 섹터 열기, 다가오는 일정을 한 번에 넘겨서 Claude와 Codex에게 따로 물어봐요. 두 의견이 같으면 확신을 높이고, 다르면 근거를 비교해 보세요.</p>
+        {d ? <AiPanel symbol={`MARKET-${mk}`} prompt={prompt} both /> : <div className="skeleton" style={{ height: 160 }} />}
       </section>
 
       <section className="section">

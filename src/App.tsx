@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GLOSSARY } from './glossary';
 import { api, go, useHash, useMarket, setMarket, marketOf, type Market } from './lib';
 import Home from './pages/Home';
 import Sectors, { SectorPage } from './pages/Sector';
@@ -68,6 +69,45 @@ function Search() {
   );
 }
 
+function Glossary({ onClose }: { onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', k);
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', k); document.body.style.overflow = ''; };
+  }, [onClose]);
+  const s = q.trim().toLowerCase();
+  const groups = GLOSSARY.map((g) => ({ ...g, terms: g.terms.filter((t) => !s || t.join(' ').toLowerCase().includes(s)) })).filter((g) => g.terms.length);
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="용어 사전" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>용어 사전</h2>
+          <input ref={box} className="gloss-q" placeholder="찾을 말 (예: PER, 금리차)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn sm" onClick={onClose}>닫기</button>
+        </div>
+        <nav className="gloss-nav">{groups.map((g) => <a key={g.group} href={`#gl-${g.group}`} onClick={(e) => { e.preventDefault(); document.getElementById(`gl-${g.group}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{g.group.split(' ')[0]}</a>)}</nav>
+        <div className="modal-body">
+          {groups.map((g) => (
+            <section key={g.group} id={`gl-${g.group}`}>
+              <h3>{g.group}</h3>
+              <dl className="gloss">
+                {g.terms.map(([t, f, how]) => (
+                  <div key={t}><dt>{t}</dt><dd><span className="f">{f}</span><span>{how}</span></dd></div>
+                ))}
+              </dl>
+            </section>
+          ))}
+          {!groups.length && <p className="muted">"{q}"에 맞는 용어가 없어요.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const h = useHash();
   const [, seg, arg] = h.split('/');
@@ -76,6 +116,7 @@ export default function App() {
   useEffect(() => { if (want && want !== cur) setMarket(want); }, [want, cur]);
   const nav = [['', '시장'], ['sectors', '섹터'], ['discover', '종목 발굴'], ['watch', '워치리스트'], ['calendar', '캘린더']];
   const on = seg === 'sector' ? 'sectors' : seg === 'stock' || seg === 'dart' ? '' : seg ?? '';
+  const [gloss, setGloss] = useState(false);
   let page;
   switch (seg) {
     case 'sectors': page = <Sectors />; break;
@@ -95,9 +136,11 @@ export default function App() {
           <MarketSwitch />
           <nav className="nav">{nav.map(([p, l]) => <a key={p} href={`#/${p}`} className={seg !== 'stock' && seg !== 'dart' && on === p ? 'on' : ''}>{l}</a>)}</nav>
           <Search />
+          <button className="btn sm gloss-btn" onClick={() => setGloss(true)} aria-haspopup="dialog">용어 사전</button>
         </div>
       </header>
       <main className="page">{page}</main>
+      {gloss && <Glossary onClose={() => setGloss(false)} />}
     </>
   );
 }

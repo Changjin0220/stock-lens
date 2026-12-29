@@ -22,6 +22,7 @@ jobs:
             git show FETCH_HEAD:kr-eps.json > /tmp/prev-eps.json
             # main 사본과 data 브랜치 사본을 합친다 (종목·분기 단위로, 없는 것만 채움)
             node -e 'const fs=require("fs");const a=JSON.parse(fs.readFileSync("public/data/kr-eps.json"));const b=JSON.parse(fs.readFileSync("/tmp/prev-eps.json"));for(const k in b)a[k]={...b[k],...(a[k]||{})};fs.writeFileSync("public/data/kr-eps.json",JSON.stringify(a))'
+            git show FETCH_HEAD:paper.json > /tmp/paper.json 2>/dev/null && mv /tmp/paper.json public/data/paper.json || echo "data 브랜치에 모의 매매 기록 없음, main 사본으로 시작"
           else echo "data 브랜치 없음, main 사본 사용"; fi
       - run: npm run build:data
         env:
@@ -30,10 +31,12 @@ jobs:
       - run: npm run build:kr
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
+      # 모의 매매: 오늘의 1~3위를 종가에 기록하고 10거래일 지난 거래를 정리
+      - run: npx tsx scripts/paper.ts
       # main이 아니라 data 브랜치에만 올린다 → 넷리파이 재배포가 일어나지 않고, 사이트는 /api/data로 이 파일을 읽는다
       - name: data 브랜치에 올리기
         run: |
-          mkdir /tmp/out && cp public/data/universe.json public/data/universe-kr.json public/data/kr-eps.json netlify.toml /tmp/out/
+          mkdir /tmp/out && cp public/data/universe.json public/data/universe-kr.json public/data/kr-eps.json public/data/paper.json netlify.toml /tmp/out/
           cd /tmp/out
           git init -q -b data
           git config user.name "github-actions[bot]"

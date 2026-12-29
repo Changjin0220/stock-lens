@@ -9,8 +9,8 @@ import { annVol, betaCorr, maxDrawdown } from '../shared/indicators';
 import { techFlags } from '../shared/flags';
 import US_INDEX from '../shared/data/us-index.json' with { type: 'json' };
 
-// S&P 500 전체 + 테마 종목 (S&P 500 목록: github.com/datasets/s-and-p-500-companies, GICS 섹터 포함)
-const IDX = US_INDEX as unknown as Record<string, [string, string, string]>;
+// S&P 500 + S&P 미드캡 400 + 테마 종목 (목록: github.com/datasets/s-and-p-500-companies, 미드캡은 공개 CSV. GICS 섹터 포함)
+const IDX = US_INDEX as unknown as Record<string, [string, string, string, string]>;
 const GICS_KO: Record<string, string> = {
   'Information Technology': '정보기술', 'Health Care': '헬스케어', Financials: '금융', 'Consumer Discretionary': '경기소비재',
   'Communication Services': '커뮤니케이션', Industrials: '산업재', 'Consumer Staples': '필수소비재', Energy: '에너지',
@@ -36,7 +36,7 @@ const rows = await pool(LIST, 5, async (sym) => {
   return {
     symbol: sym, name: subs?.name ?? daily.name, sic: subs?.sic ?? null, sicDesc: subs?.sicDesc ?? null,
     themes: THEMES.filter((t) => t.tickers.includes(sym)).map((t) => t.id),
-    sector: IDX[sym] ? GICS_KO[IDX[sym][1]] ?? IDX[sym][1] : null, industry: IDX[sym]?.[2] ?? subs?.sicDesc ?? null, sp500: !!IDX[sym],
+    sector: IDX[sym] ? GICS_KO[IDX[sym][1]] ?? IDX[sym][1] : null, industry: IDX[sym]?.[2] ?? subs?.sicDesc ?? null, index: IDX[sym]?.[3] ?? null,
     price: q.price, chg1d: q.chg1d, ret1m: q.ret1m, ret3m: q.ret3m, ret6m: q.ret6m, mom12_1: q.mom12_1, fromHigh: q.fromHigh, above200: q.above200,
     vol60: annVol(cl, 60), beta: bc.beta, mdd1y: maxDrawdown(cl.slice(-252)),
     m: f?.metrics ?? null,

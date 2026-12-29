@@ -5,18 +5,20 @@ import { news, search } from './sources';
 import { isKr } from '../shared/kr-universe';
 import { krStock, krQuotes, krSectors, krSectorDetail, krMacro, krSearch, dartReport } from './kr';
 
-const DATA_FILES = ['universe.json', 'universe-kr.json', 'kr-eps.json'];
+const DATA_FILES = ['universe.json', 'universe-kr.json', 'kr-eps.json', 'paper.json'];
 const dataMemo = new Map<string, { at: number; body: string }>();
+let dataWhy = '';
 async function dataFile(name: string): Promise<string | null> {
   const token = process.env.GITHUB_DATA_TOKEN;
-  if (!token || !DATA_FILES.includes(name)) return null;
+  if (!DATA_FILES.includes(name)) { dataWhy = 'unknown file'; return null; }
+  if (!token) { dataWhy = 'GITHUB_DATA_TOKEN 없음 (환경변수를 넣은 뒤 다시 배포해야 적용돼요)'; return null; }
   const hit = dataMemo.get(name);
   if (hit && Date.now() - hit.at < 3600e3) return hit.body;
   const repo = process.env.GITHUB_DATA_REPO || 'changjin0220/stock-lens';
   const r = await fetch(`https://api.github.com/repos/${repo}/contents/${name}?ref=data`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.raw', 'User-Agent': 'stock-lens' },
   }).catch(() => null);
-  if (!r?.ok) return hit?.body ?? null;
+  if (!r?.ok) { dataWhy = r ? `GitHub 응답 ${r.status} (${r.status === 401 ? '토큰이 틀렸거나 만료' : r.status === 404 ? '토큰에 stock-lens 저장소 Contents 읽기 권한이 없거나 data 브랜치 없음' : '기타'})` : 'GitHub 연결 실패'; return hit?.body ?? null; }
   const body = await r.text();
   dataMemo.set(name, { at: Date.now(), body });
   return body;
@@ -51,7 +53,7 @@ export async function route(req: Request): Promise<Response> {
       case 'data': {
         // /api/data/universe.json → 저장소 data 브랜치의 최신 비교 데이터. 매일 갱신해도 다시 배포할 필요가 없다.
         const r = await dataFile(p[1] ?? '');
-        if (!r) return new Response(JSON.stringify({ error: 'no data' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+        if (!r) return new Response(JSON.stringify({ error: 'no data', why: dataWhy }), { status: 404, headers: { 'Content-Type': 'application/json' } });
         return new Response(r, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=600', 'Netlify-CDN-Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' } });
       }
       case 'dart': {

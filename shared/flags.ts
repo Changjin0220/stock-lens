@@ -4,6 +4,7 @@ import { sma, ema, rsi, adx, donchian, lastNum, type Bar } from './indicators';
 export type Flags = {
   above200: boolean | null; ema200Up: boolean | null; golden60: boolean; near52h: boolean | null;
   donBreak10: boolean; adx: number | null; rsi: number | null; volSurge: number | null; pullback50: boolean | null;
+  high20?: boolean; volVs50?: number | null; t?: number; // 오늘 종가가 직전 20일 최고 종가 이상, 오늘 거래량 ÷ 직전 50일 평균, 마지막 봉 시각
 };
 
 export function techFlags(bars: Bar[]): Flags {
@@ -31,5 +32,8 @@ export function techFlags(bars: Bar[]): Flags {
     adx: lastNum(adx(bars).adx), rsi: lastNum(rsi(c)), volSurge: v60 ? v5 / v60 : null,
     // 200일선 위 상승 추세에서 50일선 근처(±3%)로 눌린 자리
     pullback50: m50 != null && m200 != null ? p > m200 && m50 > m200 && Math.abs(p / m50 - 1) <= 0.03 : null,
+    high20: n > 21 ? p >= Math.max(...c.slice(-21, -1)) : false,
+    volVs50: n > 51 ? v[n - 1] / (v.slice(-51, -1).reduce((a, b) => a + b, 0) / 50 || NaN) : null,
+    t: bars[n - 1]?.t,
   };
 }

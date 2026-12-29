@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useApi, useMarket, pct, mult, signClass, go, isNum, median, price as fmtPrice, amount, api, usePickLogs, pickLogs, kDate } from '../lib';
 import type { Universe, UStock } from '../analysis';
 import type { Flags } from '../../shared/flags';
+import { dailyPicks, paperStats, RULE, COST, HOLD_DAYS, type Paper } from '../../shared/picks';
 import { THEMES } from '../../shared/universe';
 import { KR_THEMES } from '../../shared/kr-universe';
 
@@ -111,7 +112,8 @@ export default function Discover() {
   return (
     <section>
       <h2 style={{ fontSize: 30, letterSpacing: -1, margin: '0 0 6px', fontWeight: 850 }}>종목 발굴 <span className={kr ? 'txt-kr' : 'txt-us'} style={{ fontSize: 18, fontWeight: 700 }}>{kr ? '한국' : '미국'}</span></h2>
-      <p style={{ color: 'var(--ink-2)', margin: '0 0 18px' }}>세 갈래로 후보를 찾아요. 조건은 여러 갈래를 섞어 켤 수 있고, 켠 조건을 모두 만족하는 종목만 남아요. {kr ? '코스피 시총 상위 200 + 코스닥 상위 100 + 테마 종목' : 'S&P 500 + 테마 종목'} {stocks.length}개 대상{u.data ? `, ${new Date(u.data.builtAt).toLocaleDateString('ko-KR')} 데이터` : ''}.</p>
+      <p style={{ color: 'var(--ink-2)', margin: '0 0 18px' }}>세 갈래로 후보를 찾아요. 조건은 여러 갈래를 섞어 켤 수 있고, 켠 조건을 모두 만족하는 종목만 남아요. {kr ? '코스피 시총 상위 200 + 코스닥 상위 100 + 테마 종목' : 'S&P 500 + 미드캡 400 + 테마 종목'} {stocks.length}개 대상{u.data ? `, ${new Date(u.data.builtAt).toLocaleDateString('ko-KR')} 데이터` : ''}.</p>
+      {u.data && <TodayPicks kr={kr} stocks={stocks} />}
       <div className="presets">
         <span className="muted small">추천 조합</span>
         {PRESETS.map((p) => { const act = p.on.length === on.size && p.on.every((x) => on.has(x)); return <button key={p.id} className={`filter ${act ? 'on' : ''}`} title={p.why} aria-pressed={act} onClick={() => setOn(new Set(p.on))}>{p.label}</button>; })}
@@ -214,5 +216,55 @@ function PickLogs({ logs, kr }: { logs: ReturnType<typeof usePickLogs>; kr: bool
         </table>
       </div>
     </section>
+  );
+}
+
+// 오늘의 1~3위와 모의 매매 성적. 기록은 매일 아침 자동으로 쌓여요 (GitHub Actions → data 브랜치 paper.json).
+function TodayPicks({ kr, stocks }: { kr: boolean; stocks: S[] }) {
+  const mk = kr ? 'KR' : 'US';
+  const picks = useMemo(() => dailyPicks(mk, stocks as any), [mk, stocks]);
+  const p = useApi<Paper>('/data/paper.json');
+  const trades = (p.data?.trades ?? []).filter((t) => t.market === mk);
+  const st = paperStats(trades, mk);
+  const open = trades.filter((t) => t.status === 'open');
+  const cur = (sym: string) => (stocks.find((s) => s.symbol === sym)?.price ?? null);
+  const since = trades.length ? trades.reduce((a, t) => (t.signalDate < a ? t.signalDate : a), trades[0].signalDate) : null;
+  return (
+    <div className="panel today" style={{ marginBottom: 18 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
+        <b style={{ fontSize: 18 }}>오늘의 1~3위 <span className="pill">모의 매매 기록 중</span>{picks[0]?.flags?.t && <span className="muted small" style={{ fontWeight: 500, marginLeft: 8 }}>{new Date(picks[0].flags.t * 1000).toLocaleDateString('ko-KR', { timeZone: kr ? 'Asia/Seoul' : 'America/New_York', month: 'long', day: 'numeric' })} 종가 기준 신호</span>}</b>
+        <span className="muted small">규칙 {RULE[mk].id}: {RULE[mk].text}</span>
+      </div>
+      <div className="grid g3" style={{ marginTop: 12 }}>
+        {picks.map((s, i) => (
+          <button key={s.symbol} className="tile click" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => go(`/stock/${s.symbol}`)}>
+            <span className="name">{i + 1}위</span>
+            <span style={{ fontWeight: 800, fontSize: 18 }}>{kr ? s.name : s.symbol} <span className="muted small" style={{ fontWeight: 500 }}>{kr ? s.symbol : s.name}</span></span>
+            <span className="num">{fmtPrice(s.price, mk)}</span>
+            <span className="hint">{s.why}</span>
+          </button>
+        ))}
+        {!picks.length && <p className="muted">오늘은 조건에 맞는 종목이 없어요.</p>}
+      </div>
+      <p className="small" style={{ margin: '12px 0 0', lineHeight: 1.7 }}>
+        <b>매매 방법 (모의)</b>: 신호가 나온 날 <b>종가에 매수</b>, <b>{HOLD_DAYS}거래일 뒤 종가에 매도</b>. 중간 익절·손절은 하지 않고 종가가 −10% 이하일 때만 정리해요. 비용은 왕복 {(COST[mk] * 100).toFixed(1)}%로 빼서 계산해요.
+      </p>
+      <div className="grid g4" style={{ marginTop: 14 }}>
+        <div className="stat"><span className="k">끝난 거래</span><span className="v num">{st.n}건</span><span className="d">{since ? `${kDate(since)}부터 기록` : '내일 아침부터 쌓여요'}{open.length ? `, 진행 중 ${open.length}건` : ''}</span></div>
+        <div className="stat"><span className="k">거래당 평균 (비용 뺌)</span><span className={`v num ${signClass(st.avg)}`}>{pct(st.avg)}</span><span className="d">같은 기간 {kr ? '코스피' : 'S&P 500'} {pct(st.bench)}</span></div>
+        <div className="stat"><span className="k">이긴 비율</span><span className="v num">{pct(st.win, 0, false)}</span><span className="d">지수보다 나은 거래 {pct(st.beat, 0, false)}</span></div>
+        <div className="stat"><span className="k">최악 / 최고</span><span className="v num">{pct(st.worst, 0)} / {pct(st.best, 0)}</span><span className="d">−10% 정리 {st.stops}건</span></div>
+      </div>
+      {open.length > 0 && (
+        <details style={{ marginTop: 12 }}>
+          <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>진행 중인 모의 거래 {open.length}건</summary>
+          <table className="t" style={{ marginTop: 8 }}>
+            <thead><tr><th style={{ textAlign: 'left' }}>매수일</th><th style={{ textAlign: 'left' }}>종목</th><th>매수가</th><th>지금</th><th>수익</th><th>보유</th></tr></thead>
+            <tbody>{open.map((t) => { const c = cur(t.symbol); const r = isNum(c) ? c / t.entry - 1 : null; return <tr key={t.id}><td style={{ textAlign: 'left' }}>{kDate(t.signalDate)}</td><td style={{ textAlign: 'left' }}>{t.rank}위 {kr ? t.name : t.symbol}</td><td>{fmtPrice(t.entry, mk)}</td><td>{fmtPrice(c, mk)}</td><td className={signClass(r)}>{pct(r)}</td><td>{t.held}/{HOLD_DAYS}일</td></tr>; })}</tbody>
+          </table>
+        </details>
+      )}
+      <p className="muted small" style={{ margin: '10px 0 0' }}>이 규칙은 {kr ? '한국 99개' : '미국 188개'} 종목으로 검증했는데, 지금은 {stocks.length}개에서 고르고 있어요. 범위가 달라 과거 성적과 다르게 나올 수 있으니 4주 이상 쌓인 뒤 판단하세요. 실제 주문은 하지 않아요.</p>
+    </div>
   );
 }

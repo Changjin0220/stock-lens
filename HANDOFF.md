@@ -15,6 +15,7 @@
   - 시장 전환은 localStorage `sl.mkt`. 종목코드 6자리면 자동으로 한국 화면
 
 - 2026-12-30 보완: 종목 범위 확대(`shared/data/us-index.json` S&P 500·GICS, 한국은 빌드 때 네이버 시총 순위 + `shared/data/kr-industry.json` 업종명), `leaders()`(섹터 시총 상위 10사 평균), 새 지표(fwdPer·opGrowth·fcfMargin·netCash·interestCoverage), `src/glossary.ts` 용어 사전, 발굴 추천 조합·발굴 기록(localStorage `sl.picks`), 시장 AI 의견(`marketPrompt`)
+- 모의 매매: `shared/picks.ts`(규칙·성적 계산, 화면과 스크립트 공용), `scripts/paper.ts`(장 마감 뒤에만 신호 기록, 한국 가격은 네이버 일별 시세 — 야후 한국 일봉이 하루 늦는 날이 있음). 규칙은 미국 188개·한국 99개로 검증된 것이라 넓어진 범위에선 성적이 다를 수 있음
 
 ## 실행
 `npm install` → `npm run dev` (http://localhost:5173). 타입 검사 `npx tsc --noEmit`.

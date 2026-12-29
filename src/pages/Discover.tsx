@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useApi, useMarket, pct, mult, signClass, go, isNum, median, price as fmtPrice, amount, api, usePickLogs, pickLogs, kDate } from '../lib';
 import type { Universe, UStock } from '../analysis';
 import type { Flags } from '../../shared/flags';
-import { dailyPicks, paperStats, RULE, COST, HOLD_DAYS, type Paper } from '../../shared/picks';
+import { dailyPicks, paperStats, RULE, RULE_NAME, COST, HOLD_DAYS, type Paper } from '../../shared/picks';
 import { THEMES } from '../../shared/universe';
 import { KR_THEMES } from '../../shared/kr-universe';
 
@@ -224,16 +224,19 @@ function TodayPicks({ kr, stocks }: { kr: boolean; stocks: S[] }) {
   const mk = kr ? 'KR' : 'US';
   const picks = useMemo(() => dailyPicks(mk, stocks as any), [mk, stocks]);
   const p = useApi<Paper>('/data/paper.json');
-  const trades = (p.data?.trades ?? []).filter((t) => t.market === mk);
-  const st = paperStats(trades, mk);
-  const open = trades.filter((t) => t.status === 'open');
+  const all = (p.data?.trades ?? []).filter((t) => t.market === mk);
+  const rid = RULE[mk].id;
+  const trades = all.filter((t) => RULE_NAME[t.rule] === rid);
+  const st = paperStats(all, mk, rid);
+  const olds = [...new Set(all.map((t) => RULE_NAME[t.rule] ?? t.rule).filter((r) => r !== rid))].map((r) => ({ r, st: paperStats(all, mk, r), open: all.filter((t) => RULE_NAME[t.rule] === r && t.status === 'open').length }));
+  const open = all.filter((t) => t.status === 'open');
   const cur = (sym: string) => (stocks.find((s) => s.symbol === sym)?.price ?? null);
   const since = trades.length ? trades.reduce((a, t) => (t.signalDate < a ? t.signalDate : a), trades[0].signalDate) : null;
   return (
     <div className="panel today" style={{ marginBottom: 18 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
         <b style={{ fontSize: 18 }}>오늘의 1~3위 <span className="pill">모의 매매 기록 중</span>{picks[0]?.flags?.t && <span className="muted small" style={{ fontWeight: 500, marginLeft: 8 }}>{new Date(picks[0].flags.t * 1000).toLocaleDateString('ko-KR', { timeZone: kr ? 'Asia/Seoul' : 'America/New_York', month: 'long', day: 'numeric' })} 종가 기준 신호</span>}</b>
-        <span className="muted small">규칙 {RULE[mk].id}: {RULE[mk].text}</span>
+        <span className="muted small">규칙 {rid}: {RULE[mk].text}</span>
       </div>
       <div className="grid g3" style={{ marginTop: 12 }}>
         {picks.map((s, i) => (
@@ -244,7 +247,7 @@ function TodayPicks({ kr, stocks }: { kr: boolean; stocks: S[] }) {
             <span className="hint">{s.why}</span>
           </button>
         ))}
-        {!picks.length && <p className="muted">오늘은 조건에 맞는 종목이 없어요.</p>}
+        {!picks.length && <p className="muted">오늘은 신호가 없어요. {kr ? '이 규칙은 신호가 없는 날 억지로 채우지 않고 현금으로 쉬어요.' : ''}</p>}
       </div>
       <p className="small" style={{ margin: '12px 0 0', lineHeight: 1.7 }}>
         <b>매매 방법 (모의)</b>: 신호가 나온 날 <b>종가에 매수</b>, <b>{HOLD_DAYS}거래일 뒤 종가에 매도</b>. 중간 익절·손절은 하지 않고 종가가 −10% 이하일 때만 정리해요. 비용은 왕복 {(COST[mk] * 100).toFixed(1)}%로 빼서 계산해요.
@@ -260,11 +263,12 @@ function TodayPicks({ kr, stocks }: { kr: boolean; stocks: S[] }) {
           <summary style={{ cursor: 'pointer', fontWeight: 600, fontSize: 14 }}>진행 중인 모의 거래 {open.length}건</summary>
           <table className="t" style={{ marginTop: 8 }}>
             <thead><tr><th style={{ textAlign: 'left' }}>매수일</th><th style={{ textAlign: 'left' }}>종목</th><th>매수가</th><th>지금</th><th>수익</th><th>보유</th></tr></thead>
-            <tbody>{open.map((t) => { const c = cur(t.symbol); const r = isNum(c) ? c / t.entry - 1 : null; return <tr key={t.id}><td style={{ textAlign: 'left' }}>{kDate(t.signalDate)}</td><td style={{ textAlign: 'left' }}>{t.rank}위 {kr ? t.name : t.symbol}</td><td>{fmtPrice(t.entry, mk)}</td><td>{fmtPrice(c, mk)}</td><td className={signClass(r)}>{pct(r)}</td><td>{t.held}/{HOLD_DAYS}일</td></tr>; })}</tbody>
+            <tbody>{open.map((t) => { const c = cur(t.symbol); const r = isNum(c) ? c / t.entry - 1 : null; return <tr key={t.id}><td style={{ textAlign: 'left' }}>{kDate(t.signalDate)}</td><td style={{ textAlign: 'left' }}>{t.rank}위 {kr ? t.name : t.symbol} <span className="muted small">{RULE_NAME[t.rule] ?? t.rule}</span></td><td>{fmtPrice(t.entry, mk)}</td><td>{fmtPrice(c, mk)}</td><td className={signClass(r)}>{pct(r)}</td><td>{t.held}/{HOLD_DAYS}일</td></tr>; })}</tbody>
           </table>
         </details>
       )}
-      <p className="muted small" style={{ margin: '10px 0 0' }}>이 규칙은 {kr ? '한국 99개' : '미국 188개'} 종목으로 검증했는데, 지금은 {stocks.length}개에서 고르고 있어요. 범위가 달라 과거 성적과 다르게 나올 수 있으니 4주 이상 쌓인 뒤 판단하세요. 실제 주문은 하지 않아요.</p>
+      {olds.map((o) => <p key={o.r} className="muted small" style={{ margin: '10px 0 0' }}>예전 규칙 {o.r} 기록 (따로 셈): 끝난 거래 {o.st.n}건, 거래당 평균 {pct(o.st.avg)}, 진행 중 {o.open}건. 2026년 12월 29일 {rid}로 바꿨어요.</p>)}
+      <p className="muted small" style={{ margin: '10px 0 0' }}>성적표는 지금 규칙 {rid} 기록만 세요. 이 규칙은 {kr ? '한국 300종목' : '미국 188개 종목'}으로 검증했고, 지금은 {stocks.length}개에서 고르고 있어요. 범위가 달라 과거 성적과 다르게 나올 수 있으니 4주 이상 쌓인 뒤 판단하세요. 실제 주문은 하지 않아요.</p>
     </div>
   );
 }

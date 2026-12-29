@@ -3,10 +3,11 @@
 // 로컬 실행: npx tsx scripts/paper.ts
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { chart, pool } from '../server/sources';
-import { dailyPicks, RULE, HOLD_DAYS, STOP, type Paper, type Trade } from '../shared/picks';
+import { dailyPicks, RULE, RULE_NAME, HOLD_DAYS, STOP, type Paper, type Trade } from '../shared/picks';
 
 const FILE = 'public/data/paper.json';
 const paper: Paper = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : { startedAt: new Date().toISOString(), updatedAt: '', trades: [] };
+for (const t of paper.trades) t.rule = RULE_NAME[t.rule] ?? t.rule; // 예전 이름(A-1, A-2)을 시장이 붙은 이름으로
 const TZ = { US: 'America/New_York', KR: 'Asia/Seoul' } as const;
 const day = (t: number, m: 'US' | 'KR') => new Date(t * 1000).toLocaleDateString('en-CA', { timeZone: TZ[m] });
 const BENCH = { US: 'SPY', KR: '^KS11' } as const;
@@ -36,7 +37,7 @@ for (const m of ['US', 'KR'] as const) {
   const benchC = await closesOf(m, BENCH[m], '', true);
   // 오늘 신호 (같은 날 두 번 적지 않음, 마지막 봉 날짜가 지수와 같은 종목만)
   if (!closedFor(sig, m)) console.log(`${m} ${sig} 장이 아직 안 끝나서 신호를 적지 않아요`);
-  else if (!paper.trades.some((t) => t.market === m && t.signalDate === sig)) {
+  else if (!paper.trades.some((t) => t.market === m && t.signalDate === sig && RULE_NAME[t.rule] === RULE[m].id)) {
     const fresh = stocks.filter((s) => s.flags?.t && day(s.flags.t, m) === sig);
     const picks = dailyPicks(m, fresh);
     // 매수가 = 신호일 일봉 종가 (네이버 현재가와 야후 일봉 날짜가 어긋나는 날이 있어 일봉 기준으로 통일)
@@ -44,12 +45,12 @@ for (const m of ['US', 'KR'] as const) {
     const closes = await Promise.all(picks.map((s) => closesOf(m, yh(s), s.symbol).then((c) => c.find((b) => b.d === sig)?.c ?? null).catch(() => null)));
     const bEntry = benchC.find((b) => b.d === sig)?.c ?? last.c;
     picks.forEach((s, i) => closes[i] != null && paper.trades.push({
-      id: `${m}-${sig}-${s.symbol}`, market: m, rule: RULE[m].id, signalDate: sig, rank: i + 1, symbol: s.symbol, name: s.name,
+      id: `${RULE[m].id}-${sig}-${s.symbol}`, market: m, rule: RULE[m].id, signalDate: sig, rank: i + 1, symbol: s.symbol, name: s.name,
       yahoo: yh(s),
       entry: closes[i]!, entryT: s.flags!.t!, universe: stocks.length, status: 'open', held: 0,
       bench: { symbol: BENCH[m], entry: bEntry },
     } satisfies Trade));
-    console.log(`${m} ${sig} 신호: ${picks.map((p) => p.symbol).join(', ') || '없음'} (대상 ${fresh.length}/${stocks.length})`);
+    console.log(`${m} ${sig} ${RULE[m].id} 신호: ${picks.map((p) => p.symbol).join(', ') || '없음 (쉼)'} (대상 ${fresh.length}/${stocks.length})`);
   }
   // 열린 거래 정리
   const open = paper.trades.filter((t) => t.market === m && t.status === 'open');

@@ -65,7 +65,7 @@ export default function AiPanel({ symbol, prompt, both = false }: { symbol: stri
       </div>
       <div className="panel">
         <b>받은 의견</b>
-        {!notes.length && <p className="muted small">아직 받은 의견이 없어요. 의견은 이 기기에 종목별로 최근 5개까지 저장돼요.</p>}
+        {!notes.length && <p className="muted small">아직 받은 의견이 없어요. 의견은 이 기기에 {symbol.startsWith('MARKET-') ? '브리핑 날짜별로' : '종목별로'} 최근 5개까지 저장돼요.</p>}
         {notes.map((n) => (
           <div key={n.at} style={{ marginTop: 12 }}>
             <div className="small muted" style={{ marginBottom: 6 }}><span className="pill brand">{label[n.engine] ?? n.engine}</span> {new Date(n.at).toLocaleString('ko-KR')}</div>

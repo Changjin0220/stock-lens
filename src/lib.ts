@@ -125,3 +125,19 @@ export const pickLogs = {
   add(l: PickLog) { write('sl.picks', [l, ...read<PickLog[]>('sl.picks', [])].slice(0, 60)); },
   remove(id: string) { write('sl.picks', read<PickLog[]>('sl.picks', []).filter((x) => x.id !== id)); },
 };
+
+// 예전에는 시장 AI 의견을 날짜 없이 한 곳(sl.ai.MARKET-US)에 모았다. 받은 날짜별 칸으로 한 번 나눠 옮긴다.
+export function splitMarketNotes() {
+  for (const mk of ['US', 'KR']) {
+    const k = `sl.ai.MARKET-${mk}`;
+    const old = read<AiNote[]>(k, []);
+    if (!old.length) continue;
+    for (const n of old) {
+      const d = new Date(n.at).toLocaleDateString('en-CA');
+      const dk = `sl.ai.MARKET-${mk}-${d}`;
+      const cur = read<AiNote[]>(dk, []);
+      if (!cur.some((x) => x.at === n.at)) localStorage.setItem(dk, JSON.stringify([...cur, n].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 5)));
+    }
+    localStorage.removeItem(k);
+  }
+}

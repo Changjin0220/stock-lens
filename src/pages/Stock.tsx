@@ -80,6 +80,7 @@ export default function StockPage({ symbol }: { symbol: string }) {
               <div className="muted small">가치 25 · 수익성 20 · 성장 15 · 추세 10 · 수급 10 · 안정성 10 · 매크로 10</div>
             </div>
           </div>
+          {isNum(sc.total) && <ScoreBar score={sc.total} />}
           {sc.verdict && <p className="small" style={{ margin: '10px 0 0' }}>{sc.verdict.how}{sc.verdict.note ? `. ${sc.verdict.note}` : ''}</p>}
           <details className="no-export" style={{ marginTop: 8 }}>
             <summary className="small" style={{ cursor: 'pointer', fontWeight: 600 }}>점수 구간 기준 보기</summary>
@@ -431,4 +432,19 @@ function summaryLines(d: StockData, t: ReturnType<typeof technicals>, r: ReturnT
     if (days >= 0 && days <= 21) out.push({ sign: 0, text: `${(d as any).kr ? '정기보고서 기한' : '실적 발표'}까지 ${days}일 남았어요${d.earnings.estimated ? ' (추정일)' : ''}. 발표 전후 변동성에 주의` });
   }
   return out;
+}
+
+// 점수 막대: 0~100을 행동 구간으로 칠하고 지금 점수 위치를 표시
+function ScoreBar({ score }: { score: number }) {
+  const segs = [...VERDICTS].reverse().map((v, i, a) => ({ ...v, from: Math.max(0, v.min), to: i < a.length - 1 ? a[i + 1].min : 100 }));
+  const x = Math.max(0, Math.min(100, score));
+  return (
+    <div className="vbar" role="img" aria-label={`종합 ${score}점, 100점 만점`}>
+      <div className="track">
+        {segs.map((s) => <i key={s.key} style={{ left: `${s.from}%`, width: `${s.to - s.from}%`, background: s.color }} title={`${s.label} ${s.from}~${s.to}점`} />)}
+        <b className="mark" style={{ left: `${x}%` }}><span>{score}</span></b>
+      </div>
+      <div className="labels">{segs.map((s) => <span key={s.key} style={{ left: `${(s.from + s.to) / 2}%` }}>{s.label}</span>)}</div>
+    </div>
+  );
 }

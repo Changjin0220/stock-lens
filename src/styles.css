@@ -305,3 +305,13 @@ textarea.prompt { width: 100%; min-height: 160px; font: inherit; font-size: 13px
 }
 .presets { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 14px; }
 .brief-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }
+.vbar { margin: 18px 0 4px; }
+.vbar .track { position: relative; height: 10px; border-radius: 999px; overflow: visible; background: #eef0f5; }
+.vbar .track i { position: absolute; top: 0; height: 10px; }
+.vbar .track i:first-child { border-radius: 999px 0 0 999px; }
+.vbar .track i:nth-last-child(2) { border-radius: 0 999px 999px 0; }
+.vbar .mark { position: absolute; top: -6px; width: 3px; height: 22px; margin-left: -1.5px; background: var(--ink, #14182a); border-radius: 2px; }
+.vbar .mark span { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 800; background: var(--ink, #14182a); color: #fff; padding: 1px 6px; border-radius: 6px; }
+.vbar .labels { position: relative; height: 30px; margin-top: 6px; font-size: 11px; color: var(--ink-2, #555); }
+.vbar .labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; text-align: center; line-height: 1.2; }
+.vbar .labels span:nth-child(even) { top: 14px; }

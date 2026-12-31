@@ -263,17 +263,19 @@ export function scores(d: StockData, t: Tech, r: Risk, peerList: UStock[], macro
 // 종합 점수 → 행동 구간. 점수 구간은 등급(A~E)과 같고, PER 밴드 +2σ 위(과열)면 점수가 높아도 신규 매수는 권하지 않는다.
 // 이 구간은 아직 백테스트로 검증하지 않은 기준이라 화면에 "참고 기준"으로 표시한다.
 export const VERDICTS = [
-  { min: 75, key: 'buy', label: '매수 권장', tone: 'good', how: '분할로 신규 매수해도 되는 구간. 2% 리스크 비중과 손절 가격을 먼저 정해요' },
-  { min: 62, key: 'add', label: '분할 매수', tone: 'good', how: '좋은 편이지만 확신은 덜해요. 계획한 비중의 절반 이하로 나눠 사요' },
-  { min: 50, key: 'hold', label: '보유', tone: '', how: '가진 것은 들고 가고, 새로 사지는 않아요' },
-  { min: 38, key: 'watch', label: '관망', tone: 'warn', how: '새로 사지 않아요. 가지고 있다면 비중을 줄일지 검토해요' },
-  { min: -1, key: 'sell', label: '매도 권장', tone: 'bad', how: '약점이 많아요. 가지고 있다면 정리를 검토해요' },
+  { min: 85, key: 'strongBuy', label: '적극 매수', tone: 'good', color: '#0f8a5f', how: '거의 모든 항목이 좋아요. 계획한 비중까지 분할로 채워도 되는 구간. 손절 가격은 먼저 정해요' },
+  { min: 75, key: 'buy', label: '매수 권장', tone: 'good', color: '#3fb27f', how: '분할로 신규 매수해도 되는 구간. 2% 리스크 비중과 손절 가격을 먼저 정해요' },
+  { min: 62, key: 'add', label: '분할 매수', tone: 'good', color: '#9bd3b4', how: '좋은 편이지만 확신은 덜해요. 계획한 비중의 절반 이하로 나눠 사요' },
+  { min: 50, key: 'hold', label: '보유', tone: '', color: '#c9ced8', how: '가진 것은 들고 가고, 새로 사지는 않아요' },
+  { min: 38, key: 'watch', label: '관망', tone: 'warn', color: '#f3c27a', how: '새로 사지 않아요. 가지고 있다면 비중을 줄일지 검토해요' },
+  { min: 25, key: 'sell', label: '매도 권장', tone: 'bad', color: '#f08a6c', how: '약점이 많아요. 가지고 있다면 나눠서 정리하는 걸 검토해요' },
+  { min: -1, key: 'strongSell', label: '적극 매도', tone: 'bad', color: '#d8433a', how: '대부분 항목이 나빠요. 가지고 있다면 빠르게 정리하는 걸 검토해요' },
 ] as const;
 export function verdictOf(total: number | null, z: number | null) {
   if (total == null) return null;
   let v: (typeof VERDICTS)[number] = VERDICTS.find((x) => total >= x.min)!;
   let note = '';
-  if (isNum(z) && z >= 2 && (v.key === 'buy' || v.key === 'add')) { v = VERDICTS[2]; note = 'PER 밴드 +2σ 위 과열이라 점수가 높아도 보유로 낮췄어요'; }
+  if (isNum(z) && z >= 2 && (v.key === 'strongBuy' || v.key === 'buy' || v.key === 'add')) { v = VERDICTS[3]; note = 'PER 밴드 +2σ 위 과열이라 점수가 높아도 보유로 낮췄어요'; }
   return { ...v, note };
 }
 

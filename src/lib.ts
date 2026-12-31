@@ -43,7 +43,7 @@ function useStored<T>(k: string, d: T): T {
   );
 }
 
-export type WatchItem = { symbol: string; name: string; addedAt: string; addedPrice: number; last?: { grade: string; score: number; z: number | null; at: string } };
+export type WatchItem = { symbol: string; name: string; addedAt: string; addedPrice: number; last?: { grade: string; verdict?: string; score: number; z: number | null; at: string } };
 export const useWatchlist = () => useStored<WatchItem[]>('sl.watch', []);
 export const watch = {
   has: (s: string) => read<WatchItem[]>('sl.watch', []).some((w) => w.symbol === s),

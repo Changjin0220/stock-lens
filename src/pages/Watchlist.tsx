@@ -24,7 +24,7 @@ export default function Watchlist() {
                   <td className={`num ${signClass(l?.ret1m)}`}>{pct(l?.ret1m)}</td>
                   <td className={`num ${signClass(l ? l.price / w.addedPrice - 1 : null)}`}>{l ? pct(l.price / w.addedPrice - 1) : '–'}</td>
                   <td className="num">{pct(l?.fromHigh)}</td>
-                  <td>{w.last ? <b>{w.last.grade} <span className="muted small">{w.last.score}</span></b> : '–'}</td>
+                  <td>{w.last ? <b>{w.last.grade} <span className="muted small">{w.last.score}점{w.last.verdict ? ` · ${w.last.verdict}` : ''}</span></b> : '–'}</td>
                   <td className="num">{w.last?.z != null ? `${w.last.z.toFixed(2)}σ` : '–'}{w.last && <div className="muted small">{ago(w.last.at)}</div>}</td>
                   <td>{l && <Spark data={l.spark} />}</td>
                   <td><button className="btn sm" onClick={(e) => { e.stopPropagation(); watch.toggle(w); }}>빼기</button></td>

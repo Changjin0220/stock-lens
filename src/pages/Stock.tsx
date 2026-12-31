@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApi, pct, num, mult, money, signClass, ago, kDate, isNum, watch, useWatchlist, price as fmtPrice, amount, marketOf, won } from '../lib';
+import { VERDICTS } from '../analysis';
 import { technicals, chartSignals, comboC, risk as riskOf, peers, peerStats, leaders, plainMean, scores, aiPrompt, METRIC_ROWS, setCurrency, type StockData, type Universe, type UStock } from '../analysis';
 import { useKrBand } from '../kr';
 import { attractiveness } from '../../shared/fundamentals';
@@ -46,7 +47,7 @@ export default function StockPage({ symbol }: { symbol: string }) {
   const att = attractiveness(band?.z ?? null);
 
   useEffect(() => {
-    if (sc && d) watch.remember(d.symbol, { grade: sc.grade, score: sc.total ?? 0, z: band?.z ?? null, at: new Date().toISOString() });
+    if (sc && d) watch.remember(d.symbol, { grade: sc.grade, verdict: sc.verdict?.label, score: sc.total ?? 0, z: band?.z ?? null, at: new Date().toISOString() });
   }, [sc, d, band]);
 
   if (s.loading) return <div><div className="skeleton" style={{ height: 300 }} /><div className="skeleton" style={{ height: 480, marginTop: 14 }} /></div>;
@@ -75,10 +76,18 @@ export default function StockPage({ symbol }: { symbol: string }) {
           <div className="grade-box">
             <div className={`grade ${sc.grade}`}>{sc.grade}</div>
             <div>
-              <b style={{ fontSize: 18 }}>종합 {sc.total}점</b>
+              <b style={{ fontSize: 18 }}>종합 {sc.total}점 {sc.verdict && <span className={`pill ${sc.verdict.tone}`} style={{ marginLeft: 6, fontSize: 14 }}>{sc.verdict.label}</span>}</b>
               <div className="muted small">가치 25 · 수익성 20 · 성장 15 · 추세 10 · 수급 10 · 안정성 10 · 매크로 10</div>
             </div>
           </div>
+          {sc.verdict && <p className="small" style={{ margin: '10px 0 0' }}>{sc.verdict.how}{sc.verdict.note ? `. ${sc.verdict.note}` : ''}</p>}
+          <details className="no-export" style={{ marginTop: 8 }}>
+            <summary className="small" style={{ cursor: 'pointer', fontWeight: 600 }}>점수 구간 기준 보기</summary>
+            <table className="t" style={{ marginTop: 6 }}>
+              <tbody>{VERDICTS.map((v, i) => <tr key={v.key}><td style={{ textAlign: 'left' }}><span className={`pill ${v.tone}`}>{v.label}</span></td><td>{i === 0 ? `${v.min}점 이상` : v.min < 0 ? `${VERDICTS[i - 1].min}점 미만` : `${v.min}~${VERDICTS[i - 1].min - 1}점`}</td><td className="muted small" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{v.how}</td></tr>)}</tbody>
+            </table>
+            <p className="muted small" style={{ margin: '6px 0 0' }}>PER 밴드 +2σ 위(과열)면 점수가 높아도 보유로 낮춰요. 아직 과거 데이터로 검증하지 않은 참고 기준이에요.</p>
+          </details>
           <div className="actions no-export">
             <button className="btn" onClick={() => exportNode('report', `${d.symbol}-리포트`, 'png')}>이미지로 저장</button>
             <button className="btn" onClick={() => exportNode('report', `${d.symbol}-리포트`, 'pdf')}>PDF로 저장</button>

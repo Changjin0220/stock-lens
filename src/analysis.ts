@@ -257,7 +257,24 @@ export function scores(d: StockData, t: Tech, r: Risk, peerList: UStock[], macro
   const wsum = valid.reduce((a, s) => a + s.weight, 0);
   const total = wsum ? Math.round(valid.reduce((a, s) => a + s.score! * s.weight, 0) / wsum) : null;
   const grade = total == null ? '–' : total >= 75 ? 'A' : total >= 62 ? 'B' : total >= 50 ? 'C' : total >= 38 ? 'D' : 'E';
-  return { list: out, total, grade };
+  return { list: out, total, grade, verdict: verdictOf(total, b?.z ?? null) };
+}
+
+// 종합 점수 → 행동 구간. 점수 구간은 등급(A~E)과 같고, PER 밴드 +2σ 위(과열)면 점수가 높아도 신규 매수는 권하지 않는다.
+// 이 구간은 아직 백테스트로 검증하지 않은 기준이라 화면에 "참고 기준"으로 표시한다.
+export const VERDICTS = [
+  { min: 75, key: 'buy', label: '매수 권장', tone: 'good', how: '분할로 신규 매수해도 되는 구간. 2% 리스크 비중과 손절 가격을 먼저 정해요' },
+  { min: 62, key: 'add', label: '분할 매수', tone: 'good', how: '좋은 편이지만 확신은 덜해요. 계획한 비중의 절반 이하로 나눠 사요' },
+  { min: 50, key: 'hold', label: '보유', tone: '', how: '가진 것은 들고 가고, 새로 사지는 않아요' },
+  { min: 38, key: 'watch', label: '관망', tone: 'warn', how: '새로 사지 않아요. 가지고 있다면 비중을 줄일지 검토해요' },
+  { min: -1, key: 'sell', label: '매도 권장', tone: 'bad', how: '약점이 많아요. 가지고 있다면 정리를 검토해요' },
+] as const;
+export function verdictOf(total: number | null, z: number | null) {
+  if (total == null) return null;
+  let v: (typeof VERDICTS)[number] = VERDICTS.find((x) => total >= x.min)!;
+  let note = '';
+  if (isNum(z) && z >= 2 && (v.key === 'buy' || v.key === 'add')) { v = VERDICTS[2]; note = 'PER 밴드 +2σ 위 과열이라 점수가 높아도 보유로 낮췄어요'; }
+  return { ...v, note };
 }
 
 // ---------- AI 의견 요청문 ----------
@@ -289,7 +306,7 @@ export function aiPrompt(d: StockData, t: Tech, r: Risk, sc: ReturnType<typeof s
     lines.push(`공포탐욕 근사 ${macro.fearGreed.score} (${macro.fearGreed.label}), ` + macro.tiles.filter((x: any) => ['tnx', 'fvx', 'spread', 'dxy', 'wti', 'vix', 'iwmqqq', 'credit', 'dgs2', 'real10', 'hyoas', 'usdkrw', 'kr3y', 'kr10y', 'sox', 'krspread', 'kqks'].includes(x.id)).map((x: any) => `${x.name} ${x.value.toFixed(2)}${x.unit === '%' ? '%' : ''} (1개월 ${x.unit === '%' ? (x.chg1m * 100).toFixed(0) + 'bp' : (x.chg1m * 100).toFixed(1) + '%'})`).join(', '));
   }
   lines.push(`[다음 실적 발표] ${d.earnings.date ?? '없음'}${d.earnings.estimated ? ' (추정)' : ''}`);
-  lines.push(`[이 도구의 종합 점수] ${sc.total}점 ${sc.grade}등급: ` + sc.list.map((s) => `${s.label} ${s.score ?? '–'}`).join(', '));
+  lines.push(`[이 도구의 종합 점수] ${sc.total}점 ${sc.grade}등급 (${sc.verdict?.label ?? '–'}): ` + sc.list.map((s) => `${s.label} ${s.score ?? '–'}`).join(', '));
   lines.push('\n참고 원칙: 주가 = EPS × PER. 과거 PER 평균 -1σ 아래는 매수 우위, +2σ 위는 과열. 매수 타이밍은 공포탐욕 30 이하와 VIX 저항 도달이 겹칠 때. 차트 점수는 과거 백테스트에서 수익 기여가 확인되지 않았으니 보조 근거로만 쓰세요.');
   return lines.join('\n');
 }

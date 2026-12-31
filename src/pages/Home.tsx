@@ -137,7 +137,7 @@ export default function Home() {
 
       <section className="section" id="ai-market">
         <h2>AI 종합 의견: 공격할 때인가, 조심할 때인가</h2>
-        <p className="lead">위 장세 판정, 공포·탐욕, 지표 {d?.tiles?.length ?? ''}개, 섹터 열기, 다가오는 일정을 한 번에 넘겨서 Claude와 Codex에게 따로 물어봐요. 두 의견이 같으면 확신을 높이고, 다르면 근거를 비교해 보세요.</p>
+        <p className="lead">위 장세 판정, 공포·탐욕, 지표 {d?.tiles?.length ?? ''}개, 섹터 열기, 다가오는 일정을 한 번에 넘겨서 Claude·Codex·Grok에게 따로 물어봐요. 의견이 같으면 확신을 높이고, 다르면 근거를 비교해 보세요.</p>
         {d ? <AiPanel symbol={`MARKET-${mk}-${day || new Date().toLocaleDateString('en-CA')}`} prompt={prompt} both /> : <div className="skeleton" style={{ height: 160 }} />}
       </section>
 

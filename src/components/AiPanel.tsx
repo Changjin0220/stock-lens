@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { bridgeUrl, saveAiNote, useAiNotes } from '../lib';
 
 type Status = 'checking' | 'on' | 'off';
+const ALL = ['claude', 'codex', 'grok'];
 
 export default function AiPanel({ symbol, prompt, both = false }: { symbol: string; prompt: string; both?: boolean }) {
   const [status, setStatus] = useState<Status>('checking');
@@ -33,7 +34,7 @@ export default function AiPanel({ symbol, prompt, both = false }: { symbol: stri
     } finally { setRunning((r) => r.filter((x) => x !== engine)); }
   };
   const copy = async () => { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 1800); };
-  const label: Record<string, string> = { claude: 'Claude', codex: 'Codex' };
+  const label: Record<string, string> = { claude: 'Claude', codex: 'Codex', grok: 'Grok' };
 
   return (
     <div className="grid g2">
@@ -43,9 +44,9 @@ export default function AiPanel({ symbol, prompt, both = false }: { symbol: stri
           <span className={`pill ${status === 'on' ? 'good' : status === 'off' ? '' : 'warn'}`}>{status === 'on' ? 'PC 연결됨' : status === 'off' ? 'PC 연결 안 됨' : '확인 중'}</span>
         </div>
         <div className="actions no-export">
-          {both && <button className="btn primary" disabled={status !== 'on' || engines.length < 2 || !!busy} onClick={async () => { await Promise.all(['claude', 'codex'].map((e) => ask(e))); }}>{busy ? '분석 중…' : 'Claude·Codex 둘 다 묻기'}</button>}
-          {['claude', 'codex'].map((e) => (
-            <button key={e} className={`btn ${both ? '' : e === 'claude' ? 'primary' : 'dark'}`} disabled={status !== 'on' || !engines.includes(e) || !!busy} onClick={() => ask(e)}>
+          <button className="btn primary" disabled={status !== 'on' || engines.length < 2 || !!busy} onClick={async () => { await Promise.all(ALL.filter((e) => engines.includes(e)).map((e) => ask(e))); }}>{busy ? '분석 중…' : `${ALL.filter((e) => status !== 'on' || engines.includes(e)).map((e) => label[e]).join('·')} 모두 묻기`}</button>
+          {ALL.map((e) => (
+            <button key={e} className="btn" disabled={status !== 'on' || !engines.includes(e) || !!busy} onClick={() => ask(e)}>
               {running.includes(e) ? `${label[e]}가 분석 중…` : `${label[e]}에게 묻기`}
             </button>
           ))}
@@ -53,7 +54,7 @@ export default function AiPanel({ symbol, prompt, both = false }: { symbol: stri
         </div>
         {status === 'off' && (
           <p className="small muted" style={{ marginTop: 14, lineHeight: 1.7 }}>
-            PC에서 <b>start-ai-bridge.bat</b>을 켜 두면 이 브라우저에서 바로 Claude Code·Codex CLI로 의견을 받아요(구독 한도 사용, API 요금 없음).
+            PC에서 <b>start-ai-bridge.bat</b>을 켜 두면 이 브라우저에서 바로 Claude Code·Codex·Grok CLI로 의견을 받아요(구독 한도 사용, API 요금 없음).
             아이폰에서는 <b>요청문 복사</b>를 눌러 Claude 앱이나 ChatGPT 앱에 붙여넣으면 돼요. <button className="btn sm" onClick={check} style={{ marginLeft: 6 }}>다시 확인</button>
           </p>
         )}

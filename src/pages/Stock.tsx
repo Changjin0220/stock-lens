@@ -341,7 +341,7 @@ export default function StockPage({ symbol }: { symbol: string }) {
 
       <section className="section" id="ai">
         <h2>AI 의견</h2>
-        <p className="lead">위 데이터와 매크로 장세를 묶어 Claude·Codex에게 의견을 물어요. PC에서 연결 프로그램을 켜 두면 구독 한도 안에서 바로 받아와요.</p>
+        <p className="lead">위 데이터와 매크로 장세를 묶어 Claude·Codex·Grok에게 의견을 물어요. "모두 묻기"를 누르면 한 번에 받아 나란히 볼 수 있어요. PC에서 연결 프로그램을 켜 두면 구독 한도 안에서 바로 받아와요.</p>
         <AiPanel symbol={d.symbol} prompt={aiPrompt(d, tech, rk, sc, pr.list, pr.basis, macro.data)} />
       </section>
       <p className="foot">데이터: {kr ? '시세 야후 파이낸스·네이버 증권, 투자지표·수급 네이버 증권, 재무·공시 DART, 뉴스 구글 뉴스.' : '시세 야후 파이낸스, 재무·공시 SEC EDGAR, 뉴스 구글 뉴스.'} {new Date(d.at).toLocaleString('ko-KR')} 기준. 참고용 분석이며 투자 권유가 아니에요.</p>

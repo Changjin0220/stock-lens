@@ -44,7 +44,7 @@ GitHub Actions(`.github/workflows/data.yml`)가 평일 한국시간 오전 7:30�
 3. 환경변수 `SEC_USER_AGENT` 추가 후 다시 배포
 
 ## AI 의견 (API 요금 없이)
-PC에 Claude Code(`claude`)나 Codex CLI(`codex`)가 설치·로그인돼 있으면 됩니다.
+PC에 Claude Code(`claude`), Codex CLI(`codex`), Grok Build(`grok`, SuperGrok·X Premium+ 구독으로 로그인) 중 하나 이상이 설치·로그인돼 있으면 됩니다. Grok 설치: PowerShell에서 `irm https://x.ai/cli/install.ps1 | iex` 후 `grok` 한 번 실행해 로그인.
 1. `bridge/config.json`의 `allowedOrigins`에 배포된 사이트 주소(예: `https://xxx.netlify.app`)를 넣기
 2. `bridge/start-ai-bridge.bat` 더블클릭 (창을 켜 둔 동안만 연결)
 3. 같은 PC 브라우저에서 종목 화면 → AI 의견 → "Claude에게 묻기"

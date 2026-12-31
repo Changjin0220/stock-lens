@@ -315,3 +315,27 @@ textarea.prompt { width: 100%; min-height: 160px; font: inherit; font-size: 13px
 .vbar .labels { position: relative; height: 30px; margin-top: 6px; font-size: 11px; color: var(--ink-2, #555); }
 .vbar .labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; text-align: center; line-height: 1.2; }
 .vbar .labels span:nth-child(even) { top: 14px; }
+.cal .day { cursor: pointer; }
+.cal .day.sel { outline: 2px solid var(--ink, #14182a); outline-offset: -1px; }
+.cal .day:focus-visible { outline: 2px solid var(--brand); }
+.day-list .ev-row { all: unset; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; width: 100%; }
+.day-list .ev-row:focus-visible { outline: 2px solid var(--brand); border-radius: 6px; }
+.day-list .caret { margin-left: auto; font-size: 12px; color: var(--brand); font-weight: 700; }
+.linkish { all: unset; cursor: pointer; margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--brand); }
+.econ { margin: 10px 0 4px; padding: 12px; border-radius: 12px; background: var(--line-2, #f3f4f7); display: grid; gap: 12px; font-size: 13.5px; }
+.econ-block p { margin: 4px 0 0; }
+.econ .prob { display: flex; height: 26px; border-radius: 8px; overflow: hidden; margin-top: 8px; gap: 2px; }
+.econ .prob i { font-style: normal; font-size: 12px; font-weight: 800; color: #fff; display: flex; align-items: center; justify-content: center; white-space: nowrap; min-width: 54px; }
+.econ .lean { margin-top: 10px; }
+.econ .lean-track { position: relative; height: 6px; border-radius: 999px; background: linear-gradient(90deg, #9bd3b4, #c9ced8 50%, #f3b49f); margin: 0 8%; }
+.econ .lean-track b { position: absolute; top: -5px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--ink, #14182a); border: 2px solid #fff; }
+.econ .lean-labels { display: flex; justify-content: space-between; margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+.econ .lean-labels span { width: 33%; text-align: center; }
+.econ .lean-labels span:first-child { text-align: left; } .econ .lean-labels span:last-child { text-align: right; }
+.econ .lean-labels span.on { color: var(--ink); font-weight: 800; }
+.econ-t { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
+.econ-t th { text-align: left; font-size: 12px; color: var(--ink-3); font-weight: 600; padding: 3px 4px; }
+.econ-t td { padding: 4px; border-top: 1px solid rgba(0,0,0,.06); vertical-align: middle; }
+.spark { position: relative; display: inline-block; width: 84px; height: 30px; }
+.spark i { position: absolute; width: 5px; border-radius: 2px; }
+.spark i:nth-child(1){left:0}.spark i:nth-child(2){left:7px}.spark i:nth-child(3){left:14px}.spark i:nth-child(4){left:21px}.spark i:nth-child(5){left:28px}.spark i:nth-child(6){left:35px}.spark i:nth-child(7){left:42px}.spark i:nth-child(8){left:49px}.spark i:nth-child(9){left:56px}.spark i:nth-child(10){left:63px}.spark i:nth-child(11){left:70px}.spark i:nth-child(12){left:77px}

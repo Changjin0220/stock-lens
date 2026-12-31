@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import EconDetail, { ECON_KINDS } from '../components/EconDetail';
 import { useApi, useWatchlist, kDate } from '../lib';
 import { EVENT_LABEL } from '../../shared/calendar';
 import { KR_EVENT_LABEL } from '../../shared/calendar-kr';
@@ -45,6 +46,11 @@ export default function CalendarPage() {
   const move = (n: number) => setYm(({ y, m }) => { const d = new Date(y, m + n, 1); return { y: d.getFullYear(), m: d.getMonth() }; });
   const ipoRecent = events.filter((e) => e.kind === 'KIPO').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   const upcoming = events.filter((e) => e.date >= todayKey && e.kind !== 'KIPO').sort((a, b) => a.date.localeCompare(b.date) || (b.importance ?? 0) - (a.importance ?? 0)).slice(0, 16);
+  const [sel, setSel] = useState(todayKey);
+  const [open, setOpen] = useState<string | null>(null);
+  const selList = (byDay.get(sel) ?? []).slice().sort((a, b) => (b.importance ?? 2) - (a.importance ?? 2));
+  const evKey = (e: Ev) => `${e.date}|${e.kind}|${e.title}`;
+  const pick = (e: Ev) => { setSel(e.date); setOpen(evKey(e)); };
   const toggle = (k: string) => setGroups((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; });
   const cls = (e: Ev) => `ev ${e.market === 'KR' ? 'kr' : 'us'} ${(e.importance ?? 2) >= 3 ? 'hi' : (e.importance ?? 2) <= 1 ? 'lo' : ''}`;
   const short = (e: Ev) => (['EARN', 'KEARN', 'IPO', 'KIPO'].includes(e.kind) ? e.title : LABEL[e.kind] ?? e.kind);
@@ -82,7 +88,7 @@ export default function CalendarPage() {
               const ipo = all.filter((e) => e.kind === 'KIPO');
               const list = all.filter((e) => e.kind !== 'KIPO').sort((a, b) => (b.importance ?? 2) - (a.importance ?? 2));
               return (
-                <div key={k} className={`day ${d.getMonth() !== ym.m ? 'out' : ''} ${k === todayKey ? 'today' : ''}`}>
+                <div key={k} className={`day ${d.getMonth() !== ym.m ? 'out' : ''} ${k === todayKey ? 'today' : ''} ${k === sel ? 'sel' : ''}`} role="button" tabIndex={0} aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 일정 ${all.length}건`} onClick={() => { setSel(k); setOpen(null); }} onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); setSel(k); setOpen(null); } }}>
                   <span className="d">{d.getDate()}</span>
                   {list.slice(0, 3).map((e, i) => <span key={e.kind + e.title + i} className={cls(e)} title={`${e.market === 'KR' ? '[한국]' : '[미국]'} ${e.title}${e.note ? ` · ${e.note}` : ''}`}>{short(e)}</span>)}
                   {list.length > 3 && <span className="ev chip">+{list.length - 3}</span>}
@@ -93,12 +99,34 @@ export default function CalendarPage() {
           </div>
         </div>
         <div className="panel tight">
-          <b>다가오는 일정</b>
+          <b>{kDate(sel)} 일정</b>
+          <ul className="news day-list" style={{ marginTop: 6 }}>
+            {selList.map((e) => {
+              const can = ECON_KINDS.has(e.kind), k = evKey(e), on = open === k;
+              const head = (
+                <>
+                  <span className={cls(e)} style={{ marginRight: 8 }}>{e.market === 'KR' ? '한국' : '미국'} {LABEL[e.kind]}</span>
+                  <b style={{ fontSize: 14 }} className={e.market === 'KR' ? 'txt-kr' : 'txt-us'}>{e.title}</b>
+                </>
+              );
+              return (
+                <li key={k}>
+                  {can ? <button className="ev-row" aria-expanded={on} onClick={() => setOpen(on ? null : k)}>{head}<span className="caret">{on ? '접기' : '예상·지난 값 보기'}</span></button>
+                    : e.url ? <a href={e.url} target="_blank" rel="noreferrer">{head}</a> : <div>{head}</div>}
+                  {e.note && <div className="meta">{e.note}</div>}
+                  {on && <EconDetail kind={e.kind} date={e.date} />}
+                </li>
+              );
+            })}
+            {c.data && !selList.length && <li className="muted">이 날은 고른 조건에 맞는 일정이 없어요. 달력에서 다른 날을 눌러 보세요.</li>}
+          </ul>
+          <b style={{ display: 'block', marginTop: 18 }}>다가오는 일정</b>
           <ul className="news" style={{ marginTop: 6 }}>
             {upcoming.map((e) => (
               <li key={e.date + e.kind + e.title + e.note}>
                 <span className={cls(e)} style={{ marginRight: 8 }}>{e.market === 'KR' ? '한국' : '미국'} {LABEL[e.kind]}</span>
                 {e.url ? <a href={e.url} target="_blank" rel="noreferrer"><b style={{ fontSize: 14 }} className={e.market === 'KR' ? 'txt-kr' : 'txt-us'}>{e.title}</b></a> : <b style={{ fontSize: 14 }} className={e.market === 'KR' ? 'txt-kr' : 'txt-us'}>{e.title}</b>}
+                {ECON_KINDS.has(e.kind) && <button className="linkish" onClick={() => pick(e)}>예상 보기</button>}
                 <div className="meta">{kDate(e.date)}{e.note ? ` · ${e.note}` : ''}</div>
               </li>
             ))}

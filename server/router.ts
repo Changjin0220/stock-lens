@@ -1,11 +1,12 @@
 // /api/* 라우터. 넷리파이 함수와 로컬 개발 서버가 같이 쓴다.
 import { macro } from './macro';
+import { econ } from './econ';
 import { sectors, sectorDetail, stock, quotes, calendar } from './market';
 import { news, search } from './sources';
 import { isKr } from '../shared/kr-universe';
 import { krStock, krQuotes, krSectors, krSectorDetail, krMacro, krSearch, dartReport } from './kr';
 
-const DATA_FILES = ['universe.json', 'universe-kr.json', 'kr-eps.json', 'paper.json'];
+const DATA_FILES = ['universe.json', 'universe-kr.json', 'kr-eps.json', 'paper.json', 'econ-ff.json'];
 const dataMemo = new Map<string, { at: number; body: string }>();
 let dataWhy = '';
 async function dataFile(name: string): Promise<string | null> {
@@ -64,6 +65,7 @@ export async function route(req: Request): Promise<Response> {
         const old = y < new Date().getFullYear() - 1;
         return json(r ?? { missing: true, year: y, q: qq }, r ? (old ? 30 * 86400 : 86400) : 6 * 3600);
       }
+      case 'econ': return json(await econ(q('kind').toUpperCase(), q('date'), await dataFile('econ-ff.json')), 3 * 3600);
       case 'calendar': return json(await calendar(list('symbols')), 3600);
       default: return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
     }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useApi, pct, num, signClass, kDate, isNum, useMarket, type Market } from '../lib';
 import { FearGauge, Spark } from '../components/charts';
 import AiPanel from '../components/AiPanel';
@@ -39,23 +40,43 @@ export function MacroTiles({ tiles }: { tiles: any[] }) {
 export default function Home() {
   const mk = useMarket();
   const kr = mk === 'KR';
-  const m = useMacro(mk);
-  const today = new Date().toISOString().slice(0, 10);
+  const live = useMacro(mk);
+  // 지난 브리핑: 매일 장 마감 뒤 저장한 장세·지표·섹터 (data 브랜치 brief-*.json)
+  const [day, setDay] = useState('');
+  const idx = useApi<Record<'US' | 'KR', string[]>>('/data/brief-index.json');
+  const days = idx.data?.[mk] ?? [];
+  const month = useApi<Record<string, any>>(day ? `/data/brief-${mk}-${day.slice(0, 7)}.json` : null);
+  const past = day ? month.data?.[day] ?? null : null;
+  const m = day ? { data: past?.macro ?? null, loading: month.loading, error: month.error ?? (month.data && !past ? '그날 저장된 브리핑이 없어요' : null) } : live;
+  const today = day || new Date().toISOString().slice(0, 10);
   const soon = kr
     ? KR_EVENTS.filter((e) => e.date >= today && e.kind !== 'KFILE').slice(0, 6).map((e) => ({ ...e, label: KR_EVENT_LABEL[e.kind], tz: '한국시간' }))
     : MACRO_EVENTS.filter((e) => e.date >= today).slice(0, 6).map((e) => ({ ...e, label: EVENT_LABEL[e.kind], tz: '미국 동부시간' }));
   const d = m.data;
-  const sec = useApi<any[]>(kr ? '/api/sectors?m=KR' : '/api/sectors');
-  const prompt = d ? marketPrompt(mk, d, sec.data, soon.map((e) => ({ date: e.date, label: e.label, title: e.title }))) : '';
+  const secLive = useApi<any[]>(day ? null : kr ? '/api/sectors?m=KR' : '/api/sectors');
+  const secRows = day ? past?.sectors ?? null : secLive.data;
+  const prompt = d ? marketPrompt(mk, d, secRows, soon.map((e) => ({ date: e.date, label: e.label, title: e.title }))) : '';
+  const i = days.indexOf(day);
   return (
     <>
+      <div className="brief-bar">
+        <span className="muted small">브리핑 날짜</span>
+        <button className="btn sm" disabled={!days.length || i === 0} onClick={() => setDay(day ? days[i - 1] : days[days.length - 1])} aria-label="이전 날짜">‹</button>
+        <select className="btn sm" value={day} onChange={(e) => setDay(e.target.value)} aria-label="브리핑 날짜 고르기">
+          <option value="">오늘 (실시간)</option>
+          {[...days].reverse().map((x) => <option key={x} value={x}>{kDate(x)} 장 마감</option>)}
+        </select>
+        <button className="btn sm" disabled={!day} onClick={() => setDay(i >= 0 && i < days.length - 1 ? days[i + 1] : '')} aria-label="다음 날짜">›</button>
+        {day && <span className="pill warn">지난 브리핑을 보고 있어요</span>}
+        {!days.length && idx.data && <span className="muted small">지난 브리핑은 2026년 12월 30일부터 매일 쌓여요</span>}
+      </div>
       <section className="regime">
         <div className="panel">
           {m.loading && <div className="skeleton" style={{ height: 220 }} />}
           {m.error && <div className="err">매크로 데이터를 불러오지 못했어요: {m.error}</div>}
           {d && (
             <>
-              <h1><small>오늘의 {kr ? '한국' : '미국'} 시장 · {new Date(d.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 기준</small>{d.regime.label}</h1>
+              <h1><small>{day ? `${kDate(day)} ${kr ? '한국' : '미국'} 시장 · 장 마감 뒤 저장` : `오늘의 ${kr ? '한국' : '미국'} 시장 · ${new Date(d.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 기준`}</small>{d.regime.label}</h1>
               <ul className="reasons">
                 {d.regime.reasons.map((r: any) => (
                   <li key={r.text}><span className={`dot ${r.sign > 0 ? 'p' : r.sign < 0 ? 'n' : 'z'}`}>{r.sign > 0 ? '+' : r.sign < 0 ? '−' : '·'}</span>{r.text}</li>
@@ -114,7 +135,7 @@ export default function Home() {
       <section className="section" id="ai-market">
         <h2>AI 종합 의견: 공격할 때인가, 조심할 때인가</h2>
         <p className="lead">위 장세 판정, 공포·탐욕, 지표 {d?.tiles?.length ?? ''}개, 섹터 열기, 다가오는 일정을 한 번에 넘겨서 Claude와 Codex에게 따로 물어봐요. 두 의견이 같으면 확신을 높이고, 다르면 근거를 비교해 보세요.</p>
-        {d ? <AiPanel symbol={`MARKET-${mk}`} prompt={prompt} both /> : <div className="skeleton" style={{ height: 160 }} />}
+        {d ? <AiPanel symbol={`MARKET-${mk}${day ? `-${day}` : ''}`} prompt={prompt} both /> : <div className="skeleton" style={{ height: 160 }} />}
       </section>
 
       <section className="section">
@@ -123,7 +144,7 @@ export default function Home() {
           <a className="btn sm" href="#/sectors">전체 섹터 보기</a>
         </div>
         <p className="lead" style={{ margin: '4px 0 18px', color: 'var(--ink-2)' }}>최근 7일 뉴스량, 1·3개월 가격 흐름, 거래량 급증을 합친 열기 점수예요.</p>
-        <HeatList limit={6} market={mk} />
+        <HeatList limit={6} market={mk} rows={day ? past?.sectors ?? [] : undefined} />
       </section>
 
       <section className="section">

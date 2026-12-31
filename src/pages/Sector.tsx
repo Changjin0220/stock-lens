@@ -4,8 +4,9 @@ import { Spark } from '../components/charts';
 import type { Universe, UStock } from '../analysis';
 import { exportNode } from '../export';
 
-export function HeatList({ limit, market = 'US' }: { limit?: number; market?: Market }) {
-  const s = useApi<any[]>(market === 'KR' ? '/api/sectors?m=KR' : '/api/sectors');
+export function HeatList({ limit, market = 'US', rows: given }: { limit?: number; market?: Market; rows?: any[] }) {
+  const live = useApi<any[]>(given ? null : market === 'KR' ? '/api/sectors?m=KR' : '/api/sectors');
+  const s = given ? { loading: false, error: null, data: given } : live;
   if (s.loading) return <div className="panel">{Array.from({ length: limit ?? 8 }, (_, i) => <div key={i} className="skeleton" style={{ height: 48, marginBottom: 8 }} />)}</div>;
   if (s.error) return <div className="err">섹터 데이터를 불러오지 못했어요: {s.error}</div>;
   const rows = (s.data ?? []).slice(0, limit);

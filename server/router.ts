@@ -10,7 +10,7 @@ const dataMemo = new Map<string, { at: number; body: string }>();
 let dataWhy = '';
 async function dataFile(name: string): Promise<string | null> {
   const token = process.env.GITHUB_DATA_TOKEN;
-  if (!DATA_FILES.includes(name)) { dataWhy = 'unknown file'; return null; }
+  if (!DATA_FILES.includes(name) && !/^brief-(index|(US|KR)-\d{4}-\d{2})\.json$/.test(name)) { dataWhy = 'unknown file'; return null; }
   if (!token) { dataWhy = 'GITHUB_DATA_TOKEN 없음 (환경변수를 넣은 뒤 다시 배포해야 적용돼요)'; return null; }
   const hit = dataMemo.get(name);
   if (hit && Date.now() - hit.at < 3600e3) return hit.body;

@@ -304,3 +304,4 @@ textarea.prompt { width: 100%; min-height: 160px; font: inherit; font-size: 13px
   .modal { max-height: 100vh; height: 100vh; border-radius: 0; }
 }
 .presets { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0 0 14px; }
+.brief-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; }

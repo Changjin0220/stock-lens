@@ -40,6 +40,12 @@ export default function EconDetail({ kind, date }: { kind: string; date: string 
           <p className="small muted">지금 실효 금리 {d.fomc.effr}% (목표 상단 {d.fomc.upper}%), 선물이 보는 회의 뒤 금리 {d.fomc.implied}%. 0.25%p 한 번을 기준으로 나눈 대략의 확률이에요.</p>
         </div>
       )}
+      {d.watch?.length > 0 && (
+        <div className="econ-block">
+          <b>이번에 볼 것</b>
+          <ul className="watch">{d.watch.map((w: string) => <li key={w}>{w}</li>)}</ul>
+        </div>
+      )}
       {lean && (
         <div className="econ-block">
           <b>어느 쪽으로 쏠렸나</b>
@@ -82,6 +88,12 @@ export default function EconDetail({ kind, date }: { kind: string; date: string 
           <table className="econ-t"><thead><tr><th>항목</th><th>예상</th><th>지난번</th></tr></thead>
             <tbody>{d.others.map((e: any) => <tr key={e.title}><td>{e.ko}</td><td>{e.forecast || '—'}</td><td>{e.previous || '—'}</td></tr>)}</tbody>
           </table>
+        </div>
+      )}
+      {d.news?.length > 0 && (
+        <div className="econ-block">
+          <b>최근 관련 뉴스</b>
+          <ul className="watch">{d.news.map((n: any) => <li key={n.link}><a href={n.link} target="_blank" rel="noreferrer">{n.title}</a> <span className="muted small">{n.source}</span></li>)}</ul>
         </div>
       )}
     </div>

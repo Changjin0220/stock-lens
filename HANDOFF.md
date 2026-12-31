@@ -38,6 +38,6 @@
 
 ## 캘린더 지표 상세 (2026-12-31)
 - 달력 날짜를 누르면 오른쪽에 그날 일정, 지표 일정을 누르면 `src/components/EconDetail.tsx`가 펼쳐진다.
-- `/api/econ?kind=CPI&date=YYYY-MM-DD` (`server/econ.ts`): FRED 공개 CSV(키 없음)로 지난 발표값·전월/전년대비·최근 1년, Forex Factory 주간 피드로 시장 예상치, FOMC는 연방기금 선물(야후 ZQ*.CBT)로 인하·동결·인상 확률, 한은은 CD 3개월−콜금리 차이로 쏠림을 본다. 예상치가 없으면 최근 3번 vs 그전 3번 추세로 본다.
+- `/api/econ?kind=CPI&date=YYYY-MM-DD` (`server/econ.ts`): FRED 공개 CSV(키 없음)로 지난 발표값·전월/전년대비·최근 1년, Forex Factory 주간 피드로 시장 예상치, FOMC는 연방기금 선물(야후 ZQ*.CBT)로 인하·동결·인상 확률, 한은은 CD 3개월−콜금리 차이로 쏠림을 본다. 예상치가 없으면 최근 3번 vs 그전 3번 추세로 본다. 지표마다 "이번에 볼 것"(shared/econ.ts watchPoints)과 구글뉴스 최근 기사 5개도 붙는다.
 - 예상치 피드는 이번 주 것만 준다 → `scripts/econ.ts`가 매일 data 브랜치 `econ-ff.json`에 쌓는다(120일). 피드는 요청이 잦으면 막히니 서버는 3시간 캐시.
 - 한국 소비자물가는 무료 최신 데이터가 없어 통계청 링크만 둔다. 지표 종류와 FRED 시리즈는 `shared/econ.ts`.

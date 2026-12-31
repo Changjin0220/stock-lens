@@ -1,7 +1,7 @@
 // /api/econ?kind=CPI&date=2027-01-13 → 그 지표의 지난 발표값, 시장 예상치, 어느 쪽으로 쏠렸는지
-import { SERIES, ffKind, ffKo, ffNum, ffLocalDate, type FfEvent, type SeriesSpec } from '../shared/econ';
+import { SERIES, watchPoints, NEWS_Q, ffKind, ffKo, ffNum, ffLocalDate, type FfEvent, type SeriesSpec } from '../shared/econ';
 import { MACRO_EVENTS } from '../shared/calendar';
-import { chart } from './sources';
+import { chart, news } from './sources';
 
 const memo = new Map<string, { at: number; v: any }>();
 async function cached<T>(k: string, ms: number, fn: () => Promise<T>): Promise<T> {
@@ -117,5 +117,8 @@ export async function econ(kind: string, date: string, archive: string | null) {
       lean = { dir, axis: spec.up, basis: `${series[0].label} 최근 3번 평균 ${a.toFixed(2)} vs 그전 3번 ${b.toFixed(2)} (예상치 없음, 추세로 판단)`, text: dir === 0 ? '최근 흐름이 비슷해요. 뚜렷하게 쏠린 쪽은 없어요.' : LEAN[spec.up][dir === 1 ? 0 : 1].replace('예상이에요', '흐름이에요').replace('나올 거라는', '나오는').replace('낮아질 거라는', '낮아지는').replace('약해질 거라는', '약해지는').replace('오를 거라는', '오르는').replace('내려갈 거라는', '내려가는') };
     }
   }
-  return { kind, date, series, consensus, others, fomc, lean, at: new Date().toISOString() };
+  const ev = MACRO_EVENTS.find((e) => e.kind === kind && e.date === date);
+  const watch = watchPoints(kind, { last: (i) => series[i]?.last?.v ?? null, fomc, sep: /점도표/.test(ev?.note ?? '') });
+  const headlines = NEWS_Q[kind] ? (await news(NEWS_Q[kind], 7, 6, 'ko').catch(() => [])).slice(0, 5) : [];
+  return { kind, date, series, consensus, others, fomc, lean, watch, news: headlines, at: new Date().toISOString() };
 }
